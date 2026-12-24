@@ -1,0 +1,1390 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>115 國小教甄普通科口試模擬器（縣市分區版）</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: rgba(15, 23, 42, 0.94);
+      --border: rgba(148, 163, 184, 0.24);
+      --accent: #2563eb;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+    #canvas-wrap { position: fixed; inset: 0; }
+    canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+
+    /* 首頁縣市大廳 */
+    .lobby {
+      position: fixed; inset: 0; z-index: 30;
+      background: radial-gradient(circle at 20% 10%, #1e3a5f 0%, #0f172a 55%, #060b14 100%);
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px; overflow-y: auto;
+    }
+    .lobby.hidden { display: none; }
+    .lobby-card {
+      max-width: 1080px; width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 22px; padding: 26px;
+      box-shadow: 0 28px 70px rgba(0,0,0,.55);
+    }
+    .lobby-top {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 20px;
+      align-items: start;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 760px) {
+      .lobby-top { grid-template-columns: 1fr; }
+    }
+    .lobby-title { font-size: 25px; font-weight: 800; letter-spacing: .4px; }
+    .lobby-sub { color: var(--muted); font-size: 13.5px; margin-top: 6px; line-height: 1.55; }
+    .qr-box {
+      background: #ffffff; color: #0f172a;
+      border-radius: 16px; padding: 12px; text-align: center;
+      min-width: 164px; box-shadow: 0 10px 26px rgba(0,0,0,.35);
+    }
+    .qr-box canvas { display: block; margin: 0 auto 6px; width: 132px; height: 132px; cursor: default; }
+    .qr-label { font-size: 11.5px; font-weight: 700; }
+    .qr-sub { font-size: 10px; color: #475569; margin-top: 2px; word-break: break-all; max-width: 148px; }
+
+    .region-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+      margin: 14px 0 18px;
+    }
+    .region-btn {
+      text-align: left;
+      background: rgba(30, 41, 59, 0.88);
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 11px 12px;
+      cursor: pointer;
+      color: var(--text);
+      transition: transform .12s ease, border-color .12s ease, background .12s ease;
+    }
+    .region-btn:hover { transform: translateY(-2px); border-color: #60a5fa; }
+    .region-btn.active { background: #1d4ed8; border-color: #93c5fd; }
+    .region-name { font-size: 15px; font-weight: 700; }
+    .region-count { font-size: 11.5px; color: #cbd5e1; margin-top: 3px; }
+
+    .lobby-footer {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; flex-wrap: wrap; border-top: 1px solid rgba(148,163,184,.16); padding-top: 16px;
+    }
+
+    /* 考場 HUD */
+    .hud {
+      position: fixed; inset: 0; pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 14px; gap: 10px;
+    }
+    .hud.hidden { display: none; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .timer { font-variant-numeric: tabular-nums; font-size: 21px; font-weight: 800; color: #34d399; }
+    .timer.warn { color: #fbbf24; }
+    .timer.danger { color: #f87171; }
+    .panel {
+      pointer-events: auto; max-width: 960px; width: 100%; margin: 0 auto;
+      background: rgba(15, 23, 42, 0.94); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 16px; padding: 14px 18px;
+    }
+    .meta-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+    .speaker { font-size: 13px; color: #93c5fd; font-weight: 700; }
+    .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(59,130,246,.22); color: #bfdbfe; border: 1px solid rgba(147,197,253,.35); }
+    .badge.intro { background: rgba(16,185,129,.22); color: #6ee7b7; border-color: rgba(52,211,153,.45); }
+    .question { font-size: 16px; line-height: 1.55; margin-bottom: 8px; }
+    .feedback {
+      font-size: 12.5px; color: #a7f3d0;
+      background: rgba(6, 78, 59, 0.45); border: 1px solid rgba(52, 211, 153, 0.35);
+      border-radius: 10px; padding: 7px 11px; margin-bottom: 8px; display: none;
+    }
+    .feedback.show { display: block; }
+    textarea {
+      width: 100%; height: 68px; border-radius: 10px;
+      border: 1px solid rgba(255,255,255,.22); background: rgba(2,6,23,.78);
+      color: #fff; padding: 9px; font-size: 13.5px; resize: none;
+    }
+    .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+    .btn-group { display: flex; gap: 7px; flex-wrap: wrap; }
+    button { cursor: pointer; border: none; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 600; background: var(--accent); color: #fff; }
+    button.secondary { background: #334155; }
+    button.tts { background: #0f766e; }
+    button.danger { background: var(--danger); }
+    button.primary-lg { padding: 12px 24px; font-size: 15px; background: #16a34a; }
+    select, input[type="checkbox"] { accent-color: #3b82f6; }
+    select { background: #1e293b; color: #fff; border: 1px solid #475569; border-radius: 8px; padding: 4px 8px; font-size: 12.5px; }
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.78); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 40; }
+    .modal.show { display: flex; }
+    .modal-card { max-width: 780px; width: 100%; max-height: 84vh; overflow: auto; background: #0f172a; border: 1px solid #334155; border-radius: 18px; padding: 24px; }
+    .score-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 12px 0 16px; }
+    .score-card { background: #1e293b; border-radius: 12px; padding: 12px; text-align: center; }
+    .score-num { font-size: 24px; font-weight: 800; color: #34d399; }
+    .log-item { border-bottom: 1px solid #1e293b; padding: 12px 0; font-size: 13.5px; }
+    .muted { color: var(--muted); font-size: 12.5px; }
+  </style>
+</head>
+<body>
+  <!-- 首頁：僅普通科，依各縣市分區 -->
+  <section id="lobby" class="lobby">
+    <div class="lobby-card">
+      <div class="lobby-top">
+        <div>
+          <div class="lobby-title">115 國小教甄「普通科」口試模擬器（縣市分區版）</div>
+          <div class="lobby-sub">
+            題庫已完整替換為《115國小教甄普通科口試_2.docx》（共 362 題）。限時 10 分鐘、依序號一題一題出題（不合併多題），自我介紹僅出其中 1 題。
+          </div>
+          <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">
+            <div class="pill">
+              <label>委員神情：
+                <select id="moodSelect">
+                  <option value="balanced">一般（溫和）</option>
+                  <option value="strict">嚴肅黑臉（高壓）</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="qr-box" title="掃描 QR Code 開啟或分享網頁遊戲">
+          <canvas id="qrCanvas" width="132" height="132"></canvas>
+          <div class="qr-label">手機掃碼進入／分享</div>
+          <div id="qrUrlText" class="qr-sub">載入網址中...</div>
+        </div>
+      </div>
+
+      <div id="regionGrid" class="region-grid"></div>
+
+      <div class="lobby-footer">
+        <div id="selectedRegionInfo" class="muted">目前選擇：南投縣（普通科）</div>
+        <button id="enterExamBtn" class="primary-lg" type="button">開始面試（10:00 限時）</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 教室畫布 -->
+  <div id="canvas-wrap"><canvas id="sceneCanvas"></canvas></div>
+
+  <!-- 考場 HUD -->
+  <div id="hud" class="hud hidden">
+    <div class="top-bar">
+      <div class="pill">
+        <strong id="activeRegionLabel" style="color:#93c5fd;">普通科｜南投縣</strong>
+        <span id="progressLabel" class="muted">題目進度：0 題</span>
+        <label style="cursor:pointer;"><input type="checkbox" id="autoTts" checked /> 自動 TTS</label>
+        <label>語速：
+          <select id="ttsRate">
+            <option value="0.9">0.9x</option>
+            <option value="1.0" selected>1.0x</option>
+            <option value="1.15">1.15x</option>
+          </select>
+        </label>
+        <button id="backLobbyBtn" class="secondary" type="button">回首頁換縣市</button>
+      </div>
+      <div class="pill">
+        <span class="muted">剩餘時間</span>
+        <span id="timer" class="timer">10:00</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="meta-line">
+        <div id="speaker" class="speaker">準備階段</div>
+        <span id="modeBadge" class="badge">依序號出題</span>
+      </div>
+      <div id="question" class="question"></div>
+      <div id="feedback" class="feedback"></div>
+      <textarea id="answerInput" placeholder="請輸入你的口試作答內容..."></textarea>
+      <div class="row">
+        <div class="btn-group">
+          <button id="submitBtn" type="button">送出作答（下一題）</button>
+          <button id="replayBtn" type="button" class="tts">重聽題目</button>
+          <button id="stopTtsBtn" type="button" class="secondary">停止朗讀</button>
+          <button id="endBtn" type="button" class="danger">提前結束</button>
+        </div>
+        <div id="stats" class="muted">已作答：0 題｜平均分：--</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 結算視窗 -->
+  <div id="endModal" class="modal">
+    <div class="modal-card">
+      <h2 style="margin-bottom:6px;">面試結束與總評</h2>
+      <p id="summaryText" class="muted"></p>
+      <div class="score-box" id="scoreSummary"></div>
+      <div id="logList"></div>
+      <div style="margin-top:18px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+        <button id="changeRegionBtn" class="secondary" type="button">回首頁換縣市</button>
+        <button id="restartBtn" type="button">重新開始（同縣市）</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const REGIONS = ["南投縣", "台中市", "台北市", "新北市", "嘉義市", "嘉義縣", "基隆市", "宜蘭縣", "屏東縣", "彰化縣", "新竹市", "新竹縣", "桃園市", "花蓮縣", "苗栗縣", "雲林縣", "台南市", "高雄市"];
+      const QUESTION_BANK = [
+        {"topic": "自我介紹與個人特質", "num": 1, "regions": ["南投縣"], "isIntro": true, "q": "自我介紹與個人特質：一分鐘自我介紹(南投縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 2, "regions": ["南投縣"], "isIntro": false, "q": "自我介紹與個人特質：請給我們一個理由錄取你(南投縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 3, "regions": ["台中市"], "isIntro": true, "q": "自我介紹與個人特質：自我介紹,從自我介紹中提問 (台中市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 4, "regions": ["台中市"], "isIntro": true, "q": "自我介紹與個人特質：自介 2 分鐘(台中市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 5, "regions": ["台中市"], "isIntro": false, "q": "自我介紹與個人特質：何謂SEL(台中市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 6, "regions": ["台中市"], "isIntro": false, "q": "自我介紹與個人特質：好老師的三個重要特質(台中市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 7, "regions": ["台中市"], "isIntro": true, "q": "自我介紹與個人特質：一至二分鐘的自我介紹(台中市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 8, "regions": ["台中市"], "isIntro": true, "q": "自我介紹與個人特質：二分鐘自我介紹(台中市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 9, "regions": ["台中市"], "isIntro": true, "q": "自我介紹與個人特質：一分鐘自我介紹(台中市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 10, "regions": ["台中市"], "isIntro": true, "q": "自我介紹與個人特質：自我介紹一分半(台中市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 11, "regions": ["台中市"], "isIntro": false, "q": "自我介紹與個人特質：請告訴我們你的特質(台中市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 12, "regions": ["台中市"], "isIntro": true, "q": "自我介紹與個人特質：自我介紹，請包含教育背景、學經歷、教育理念(台中市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 13, "regions": ["台北市"], "isIntro": true, "q": "自我介紹與個人特質：請先做一分鐘自我介紹,並說明您為何適合擔任本校教師(台北市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 14, "regions": ["台北市", "新北市"], "isIntro": true, "q": "自我介紹與個人特質：自我介紹一分鐘 (台北市、新北市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 15, "regions": ["台北市", "新北市"], "isIntro": true, "q": "自我介紹與個人特質：自我介紹 (台北市、新北市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 16, "regions": ["嘉義縣"], "isIntro": true, "q": "自我介紹與個人特質：一分鐘自我介紹 (嘉義縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 17, "regions": ["基隆市"], "isIntro": true, "q": "自我介紹與個人特質：一分鐘自我介紹 (基隆市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 18, "regions": ["宜蘭縣"], "isIntro": true, "q": "自我介紹與個人特質：一分鐘自我介紹 (宜蘭縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 19, "regions": ["宜蘭縣"], "isIntro": false, "q": "自我介紹與個人特質：課程要如何結合教育部提供的議題呢(宜蘭縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 20, "regions": ["宜蘭縣"], "isIntro": false, "q": "自我介紹與個人特質：老師碰到身心疲憊的時候,應該怎麼調適(宜蘭縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 21, "regions": ["宜蘭縣"], "isIntro": true, "q": "自我介紹與個人特質：自我介紹 (宜蘭縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 22, "regions": ["宜蘭縣"], "isIntro": false, "q": "自我介紹與個人特質：剛聽過你的自我介紹,你目前服務的學校是屬於比較偏鄉的小學,可能有很多孩子是隔代教養或單親,請問你怎麼做好親師溝通?(宜蘭縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 23, "regions": ["屏東縣"], "isIntro": false, "q": "自我介紹與個人特質：一分鐘介紹教育理念 (屏東縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 24, "regions": ["屏東縣"], "isIntro": true, "q": "自我介紹與個人特質：自我介紹 (屏東縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 25, "regions": ["彰化縣"], "isIntro": true, "q": "自我介紹與個人特質：一分鐘自我介紹 (彰化縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 26, "regions": ["彰化縣"], "isIntro": true, "q": "自我介紹與個人特質：二分鐘自我介紹 (彰化縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 27, "regions": ["彰化縣"], "isIntro": true, "q": "自我介紹與個人特質：一至二分鐘自我介紹 (彰化縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 28, "regions": ["彰化縣"], "isIntro": false, "q": "自我介紹與個人特質：要如何進行教師自我的情緒管理(彰化縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 29, "regions": ["彰化縣"], "isIntro": false, "q": "自我介紹與個人特質：對於成為老師有幾分信心,100 中幾分,為什麼 (彰化縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 30, "regions": ["彰化縣"], "isIntro": false, "q": "自我介紹與個人特質：如何引導孩子找到自我價值、啟發潛能 (彰化縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 31, "regions": ["新北市"], "isIntro": false, "q": "自我介紹與個人特質：你自評你與小朋友的距離,從疏遠到親近,是幾分，滿分10分，分數越高越親近(新北市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 32, "regions": ["新北市"], "isIntro": true, "q": "自我介紹與個人特質：一分鐘自我介紹 (新北市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 33, "regions": ["新北市"], "isIntro": true, "q": "自我介紹與個人特質：請自我介紹一下自己(新北市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 34, "regions": ["新北市"], "isIntro": true, "q": "自我介紹與個人特質：自我介紹 (新北市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 35, "regions": ["新北市"], "isIntro": false, "q": "自我介紹與個人特質：一分鐘推薦為什麼要錄取自己 (新北市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 36, "regions": ["新竹市"], "isIntro": true, "q": "自我介紹與個人特質：二分鐘自我介紹 (新竹市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 37, "regions": ["新竹市"], "isIntro": true, "q": "自我介紹與個人特質：一分鐘自我介紹 (新竹市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 38, "regions": ["新竹市"], "isIntro": false, "q": "自我介紹與個人特質：有哪些人格特質 (新竹市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 39, "regions": ["新竹市"], "isIntro": false, "q": "自我介紹與個人特質：你覺得你的學生喜歡你嗎? (新竹市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 40, "regions": ["新竹縣"], "isIntro": true, "q": "自我介紹與個人特質：二分鐘自我介紹 (新竹縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 41, "regions": ["新竹縣"], "isIntro": true, "q": "自我介紹與個人特質：一分鐘自我介紹 (新竹縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 42, "regions": ["新竹縣"], "isIntro": false, "q": "自我介紹與個人特質：你如何將體制外教育的教學模式也融入你的體制內教學課堂(新竹縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 43, "regions": ["桃園市"], "isIntro": true, "q": "自我介紹與個人特質：一至二分鐘自我介紹 (桃園市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 44, "regions": ["桃園市"], "isIntro": true, "q": "自我介紹與個人特質：自我介紹 (桃園市 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 45, "regions": ["花蓮縣"], "isIntro": false, "q": "自我介紹與個人特質：你會如何推銷自己 (花蓮縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 46, "regions": ["苗栗縣"], "isIntro": true, "q": "自我介紹與個人特質：自我介紹三分鐘 (苗栗縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 47, "regions": ["苗栗縣"], "isIntro": true, "q": "自我介紹與個人特質：自我介紹 (苗栗縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 48, "regions": ["雲林縣"], "isIntro": true, "q": "自我介紹與個人特質：一分鐘的自我介紹(雲林縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 49, "regions": ["雲林縣"], "isIntro": false, "q": "自我介紹與個人特質：如何處理親師生間的衝突(雲林縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 50, "regions": ["雲林縣"], "isIntro": false, "q": "自我介紹與個人特質：自己目前遇到的最大挑戰是什麼 (雲林縣 國小|普通科)"},
+        {"topic": "自我介紹與個人特質", "num": 51, "regions": ["雲林縣"], "isIntro": false, "q": "自我介紹與個人特質：你是哪裡人? (雲林縣 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 1, "regions": ["宜蘭縣"], "isIntro": false, "q": "報考動機與生涯規劃：身為台中人為什麼要來考宜蘭(宜蘭縣 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 2, "regions": ["屏東縣"], "isIntro": false, "q": "報考動機與生涯規劃：為什麼選擇偏鄉 (屏東縣 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 3, "regions": ["新北市"], "isIntro": false, "q": "報考動機與生涯規劃：教職生涯中,遇過最深感無力的學生 (新北市 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 4, "regions": ["新竹市"], "isIntro": false, "q": "報考動機與生涯規劃：成為老師之後,會要讀研究所嗎? (新竹市 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 5, "regions": ["屏東縣"], "isIntro": false, "q": "報考動機與生涯規劃：為什麼選擇偏鄉? (屏東縣 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 6, "regions": ["新北市"], "isIntro": false, "q": "報考動機與生涯規劃：妳為什麼想當老師? (新北市 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 7, "regions": ["新竹縣"], "isIntro": false, "q": "報考動機與生涯規劃：你是新竹人嗎?為什麼會想要來到新竹縣當老師? (新竹縣 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 8, "regions": ["新竹縣"], "isIntro": false, "q": "報考動機與生涯規劃：新竹縣有很多偏鄉學校,如果你可以選擇你會如何選擇呢?並且未來 30 年的教育生涯你會如何選擇與規劃?(新竹縣 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 9, "regions": ["新竹縣"], "isIntro": false, "q": "報考動機與生涯規劃：數位教學的「四學」有沒有機會用在自己的教學生涯上? (新竹縣 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 10, "regions": ["新竹縣"], "isIntro": false, "q": "報考動機與生涯規劃：對於科技、平板教學,有沒有機會使用於你的教學生涯上? (新竹縣 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 11, "regions": ["新竹縣"], "isIntro": false, "q": "報考動機與生涯規劃：為什麼報考新竹縣?新竹縣客家文化怎麼融入課程?最近時事臺北市家長的狀況,已經上新聞,老師怎麼處理?追問就是處理過了處理不了才上新聞,你怎麼辦? (新竹縣 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 12, "regions": ["桃園市"], "isIntro": false, "q": "報考動機與生涯規劃：教學生涯中遇過的挫折經驗?(桃園市 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 13, "regions": ["桃園市", "台北市"], "isIntro": false, "q": "報考動機與生涯規劃：桃園跟台北若都考上你會選擇哪一個區域?"},
+        {"topic": "報考動機與生涯規劃", "num": 14, "regions": ["雲林縣"], "isIntro": false, "q": "報考動機與生涯規劃：環境不友善,為何還想當老師? (雲林縣 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 15, "regions": ["雲林縣"], "isIntro": false, "q": "報考動機與生涯規劃：進入新的學校後會做哪些準備? (雲林縣 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 16, "regions": ["雲林縣"], "isIntro": false, "q": "報考動機與生涯規劃：你為什麼來考一般科老師 (雲林縣 國小|普通科)"},
+        {"topic": "報考動機與生涯規劃", "num": 17, "regions": ["桃園市"], "isIntro": false, "q": "在你執教的生涯當中,有哪一件事是你從一開始教書就一直做到現在的? (桃園市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 1, "regions": ["南投縣"], "isIntro": false, "q": "特殊教育與融合教育：班上有特殊生,要如何安排特生與普生相處 (南投縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 2, "regions": ["台中市"], "isIntro": false, "q": "特殊教育與融合教育：一年級特殊生的輔導管教辦法 (台中市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 3, "regions": ["彰化縣"], "isIntro": false, "q": "特殊教育與融合教育：如何運用數位工具協助特殊生(彰化縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 4, "regions": ["台中市"], "isIntro": false, "q": "特殊教育與融合教育：特殊生班級融入 (台中市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 5, "regions": ["台中市"], "isIntro": false, "q": "特殊教育與融合教育：班上有過動、自閉症、對立反抗的學生同時發作,你的處理方式? (台中市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 6, "regions": ["台中市"], "isIntro": false, "q": "特殊教育與融合教育：如果自閉症的家長質疑你請學生去冷靜角冷靜是剝奪學生的學習權,你怎麼回應家長? (台中市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 7, "regions": ["台中市"], "isIntro": false, "q": "特殊教育與融合教育：融合教育的 UDL,妳會如何實施? (台中市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 8, "regions": ["台中市"], "isIntro": false, "q": "特殊教育與融合教育：你對 ADHD 的了解是什麼?如果這位小孩在課堂上影響到同學,導致其他同學的家長提出疑慮,你會如何處理? (台中市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 9, "regions": ["台中市"], "isIntro": false, "q": "特殊教育與融合教育：班上有特殊生,您如何處理?跟特殊生家長如何溝通? (台中市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 10, "regions": ["台北市"], "isIntro": false, "q": "特殊教育與融合教育：有特殊生怎麼辦? (台北市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 11, "regions": ["台北市", "新北市"], "isIntro": false, "q": "特殊教育與融合教育：情境題: 有一個亞斯的孩子他打翻湯桶,你要如何解決 (台北市、新北市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 12, "regions": ["嘉義縣"], "isIntro": false, "q": "特殊教育與融合教育：公開觀議課,你覺得如何?(嘉義縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 13, "regions": ["嘉義縣"], "isIntro": false, "q": "特殊教育與融合教育：班上有特殊生吵鬧影響上課,如何處理?(嘉義縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 14, "regions": ["嘉義縣"], "isIntro": false, "q": "特殊教育與融合教育：有家長反應孩子被霸凌,你如何處理?(嘉義縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 15, "regions": ["嘉義縣"], "isIntro": false, "q": "特殊教育與融合教育：接新班級如何運作?(嘉義縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 16, "regions": ["嘉義縣"], "isIntro": false, "q": "特殊教育與融合教育：未來你有否需要學習?(嘉義縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 17, "regions": ["嘉義縣"], "isIntro": false, "q": "特殊教育與融合教育：你具備什麼優勢?(嘉義縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 18, "regions": ["基隆市"], "isIntro": false, "q": "特殊教育與融合教育：當有學生上課走動,影響孩子受教權被家長打電話,你會怎麼做?(基隆市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 19, "regions": ["基隆市"], "isIntro": false, "q": "特殊教育與融合教育：你是否認同融合教育? (基隆市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 20, "regions": ["屏東縣"], "isIntro": false, "q": "特殊教育與融合教育：家長不願意讓情緒障礙學生吃藥怎麼處理 (屏東縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 21, "regions": ["彰化縣"], "isIntro": false, "q": "特殊教育與融合教育：在班上的情障生怎麼處理? (彰化縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 22, "regions": ["彰化縣"], "isIntro": false, "q": "特殊教育與融合教育：其他家長要求情障生轉班該怎麼處理? (彰化縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 23, "regions": ["彰化縣"], "isIntro": false, "q": "特殊教育與融合教育：自閉症的特質跟怎麼幫助他們融入課堂 (彰化縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 24, "regions": ["彰化縣"], "isIntro": false, "q": "特殊教育與融合教育：知道正向行為支持是什麼嗎?要怎麼做 (彰化縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 25, "regions": ["彰化縣"], "isIntro": false, "q": "特殊教育與融合教育：怎麼樣跟自閉症的家長溝通? (彰化縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 26, "regions": ["新北市"], "isIntro": false, "q": "特殊教育與融合教育：情緒障礙學生失控時,該如何控管班級秩序 (新北市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 27, "regions": ["新北市"], "isIntro": false, "q": "特殊教育與融合教育：當你跟特教生家長聯絡,但是對方不願意配合,你會怎麼做? (新北市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 28, "regions": ["新北市"], "isIntro": false, "q": "特殊教育與融合教育：特生中午時打翻湯桶,會怎麼處理 (新北市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 29, "regions": ["新北市"], "isIntro": false, "q": "特殊教育與融合教育：班上若有隱藏特殊生怎麼處理 (新北市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 30, "regions": ["新北市"], "isIntro": false, "q": "特殊教育與融合教育：對於鐵拳教育這部片的想法/若是特教生上課有失控行為怎麼辦? (新北市 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 31, "regions": ["新竹縣"], "isIntro": false, "q": "特殊教育與融合教育：您對融合教育的看法? (新竹縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 32, "regions": ["新竹縣"], "isIntro": false, "q": "特殊教育與融合教育：每個孩子閱讀的程度不一,妳會怎麼做? (新竹縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 33, "regions": ["新竹縣"], "isIntro": false, "q": "特殊教育與融合教育：現在教育現場親師溝通不順的情形沒有改善,請問妳會怎麼做? (新竹縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 34, "regions": ["花蓮縣"], "isIntro": false, "q": "特殊教育與融合教育：實際處理情障與自閉症學生擾亂課堂的問題 (花蓮縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 35, "regions": ["苗栗縣"], "isIntro": false, "q": "特殊教育與融合教育：班上情障生影響教學,如何處理? (苗栗縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 36, "regions": ["苗栗縣"], "isIntro": false, "q": "特殊教育與融合教育：有沒有處理情障生的經驗(苗栗縣 國小|普通科)"},
+        {"topic": "特殊教育與融合教育", "num": 37, "regions": ["高雄市"], "isIntro": false, "q": "特殊教育與融合教育：如果特生在上課做出要自殘的行為,你會如何處理? (高雄市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 1, "regions": ["南投縣"], "isIntro": false, "q": "AI與數位教學：如何推動多元閱讀 (南投縣 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 2, "regions": ["南投縣"], "isIntro": false, "q": "AI與數位教學：如何推動數位閱讀 (南投縣 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 3, "regions": ["台中市"], "isIntro": false, "q": "AI與數位教學：何謂AI 融入教學(台中市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 4, "regions": ["台中市"], "isIntro": false, "q": "AI與數位教學：AI 教學應用 (台中市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 5, "regions": ["台中市"], "isIntro": false, "q": "AI與數位教學：差異化教學、生生有平板如何運用在班級中(台中市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 6, "regions": ["台中市"], "isIntro": false, "q": "AI與數位教學：如果有孩子家中沒平板要怎麼執行因材網的作業? (台中市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 7, "regions": ["台中市"], "isIntro": false, "q": "AI與數位教學：如何運用 Ai 融入教學? (台中市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 8, "regions": ["台中市"], "isIntro": false, "q": "AI與數位教學：如何將 AI 工具融入教學，以及實務上應該如何操作 (台中市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 9, "regions": ["台中市"], "isIntro": false, "q": "AI與數位教學：生生用平板造成學生間學習上的科技冷漠 會如何解決這個問題 (台中市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 10, "regions": ["台中市"], "isIntro": false, "q": "AI與數位教學：如何利用科技載具進行 SDGs 以及國際教育 (台中市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 11, "regions": ["台北市"], "isIntro": false, "q": "AI與數位教學：臺北市積極推動數位教育,請分享您在教學現場如何運用數位工具提升學生的學習成效?(台北市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 12, "regions": ["台北市"], "isIntro": false, "q": "AI與數位教學：學生在資訊課把同學的臉貼在 18 禁的照片上傳給班上其他人怎麼處理 (台北市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 13, "regions": ["台北市", "新北市"], "isIntro": false, "q": "AI與數位教學：如何培育學生數位素養 (台北市、新北市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 14, "regions": ["台南市"], "isIntro": false, "q": "AI與數位教學：對於 Al、生生用平板有何想法? (台南市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 15, "regions": ["台南市"], "isIntro": false, "q": "AI與數位教學：對 AI 融入教學的看法、實際經驗 (台南市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 16, "regions": ["嘉義縣"], "isIntro": false, "q": "AI與數位教學：你會如何看待 AI 融入教學? (嘉義縣 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 17, "regions": ["屏東縣"], "isIntro": false, "q": "AI與數位教學：有家長排斥使用數位平台,老師該怎麼做? (屏東縣 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 18, "regions": ["新竹市"], "isIntro": false, "q": "AI與數位教學：差異化教學,數位載具使用如何操作? (新竹市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 19, "regions": ["新竹市"], "isIntro": false, "q": "AI與數位教學：多年的學習輔助教師經驗,你是如何教學?以及在中年級時你如何在短時間內進行雙閱讀素養以及數位閱讀的部分。 (新竹市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 20, "regions": ["新竹縣"], "isIntro": false, "q": "AI與數位教學：使用 STEAM,結合 AI 和 SDGs 設計一堂課 (新竹縣 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 21, "regions": ["新竹縣"], "isIntro": false, "q": "AI與數位教學：在學期間和實習期間有無使用過科技輔助教學或工具的經驗? (新竹縣 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 22, "regions": ["新竹縣"], "isIntro": false, "q": "AI與數位教學：數位結合藝術一起推動的例子? (新竹縣 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 23, "regions": ["桃園市"], "isIntro": false, "q": "AI與數位教學：AI 使用於課堂和控管 (桃園市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 24, "regions": ["桃園市"], "isIntro": false, "q": "AI與數位教學：你使用過哪些科技融入 (桃園市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 25, "regions": ["桃園市"], "isIntro": false, "q": "AI與數位教學：學生在課堂上使用平板容易分心,你會如何因應 (桃園市 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 26, "regions": ["花蓮縣"], "isIntro": false, "q": "AI與數位教學：數位科技那麼發達,你認爲老師是否會被 AI 取代?爲什麼? (花蓮縣 國小|普通科)"},
+        {"topic": "AI與數位教學", "num": 27, "regions": ["苗栗縣"], "isIntro": false, "q": "AI與數位教學：AI 結合教學的經驗? (苗栗縣 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 1, "regions": ["台中市"], "isIntro": false, "q": "霸凌、性平與校安管教議題：有家長到校反應孩子被霸凌怎麼處理? (台中市 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 2, "regions": ["宜蘭縣"], "isIntro": false, "q": "霸凌、性平與校安管教議題：班上碰到霸凌的時侯該怎麼處理(宜蘭縣 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 3, "regions": ["台中市"], "isIntro": false, "q": "霸凌、性平與校安管教議題：在班級經營中如何處理霸凌的事件? (台中市 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 4, "regions": ["台中市"], "isIntro": false, "q": "霸凌、性平與校安管教議題：正向管教政策,請列舉三個並說明。 (台中市 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 5, "regions": ["台南市"], "isIntro": false, "q": "霸凌、性平與校安管教議題：關於霸凌,哪一類關係沒有規範?(時間剛好到) (台南市 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 6, "regions": ["台南市"], "isIntro": false, "q": "霸凌、性平與校安管教議題：有哪些是需要 24 小時通報的情事? (台南市 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 7, "regions": ["台南市"], "isIntro": false, "q": "霸凌、性平與校安管教議題：擔任導師,班上學生在外面受傷如何處理 (台南市 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 8, "regions": ["嘉義市"], "isIntro": false, "q": "霸凌、性平與校安管教議題：班上有霸凌情形發生,你會怎麼處理?霸凌者出現自傷行為,家長很不諒解,覺得學校都不作為,你會怎麼處理? (嘉義市 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 9, "regions": ["宜蘭縣"], "isIntro": false, "q": "霸凌、性平與校安管教議題：你知道霸凌有哪些種類嗎?班上如果有發生霸凌事件,請問你怎麼處理? (宜蘭縣 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 10, "regions": ["宜蘭縣"], "isIntro": false, "q": "霸凌、性平與校安管教議題：如果要你接學務主任你願意嗎?班上若發生網路霸凌如何處理(宜蘭縣 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 11, "regions": ["彰化縣"], "isIntro": false, "q": "霸凌、性平與校安管教議題：班上有性騷擾事件,你會怎麽處理? (彰化縣 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 12, "regions": ["南投縣"], "isIntro": false, "q": "霸凌、性平與校安管教議題：遇到性平事件如何處理(南投縣 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 13, "regions": ["彰化縣"], "isIntro": false, "q": "霸凌、性平與校安管教議題：有哪些事情是需要通報的? (彰化縣 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 14, "regions": ["彰化縣"], "isIntro": false, "q": "霸凌、性平與校安管教議題：如果家長反映孩子遇到霸凌狀況,如何處理 (彰化縣 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 15, "regions": ["彰化縣"], "isIntro": false, "q": "霸凌、性平與校安管教議題：有沒有參加過校事會議?霸凌會議?性平會議? (彰化縣 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 16, "regions": ["彰化縣"], "isIntro": false, "q": "霸凌、性平與校安管教議題：如何防治霸凌與性平處理? (彰化縣 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 17, "regions": ["新北市"], "isIntro": false, "q": "霸凌、性平與校安管教議題：正向的老師與不適任的老師有什麼特點? (新北市 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 18, "regions": ["新北市"], "isIntro": false, "q": "霸凌、性平與校安管教議題：如果有學生跟你反應自然老師毛手毛腳,你會怎麼做? (新北市 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 19, "regions": ["桃園市"], "isIntro": false, "q": "霸凌、性平與校安管教議題：校安和性平 (桃園市 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 20, "regions": ["桃園市"], "isIntro": false, "q": "霸凌、性平與校安管教議題：你如何處理家長投訴問題? (桃園市 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 21, "regions": ["桃園市"], "isIntro": false, "q": "霸凌、性平與校安管教議題：高年級人際衝突多,遇到霸凌事件你會如何處理? (桃園市 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 22, "regions": ["桃園市"], "isIntro": false, "q": "霸凌、性平與校安管教議題：學生回家使用網路上不正當的網站,或是交友、聊天、留言造成性平問題如何處理?(桃園市 國小|普通科)"},
+        {"topic": "霸凌、性平與校安管教議題", "num": 23, "regions": ["花蓮縣"], "isIntro": false, "q": "霸凌、性平與校安管教議題：正向管教與社會情緒學習的連結 (花蓮縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 1, "regions": ["南投縣"], "isIntro": false, "q": "親師溝通與家長議題：面對家長爛訴的狀況,如何對應?(南投縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 2, "regions": ["南投縣"], "isIntro": false, "q": "親師溝通與家長議題：校園閒置空間改成老人食堂,長者與小孩共用校園,贊成或反對? (南投縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 3, "regions": ["台中市"], "isIntro": false, "q": "親師溝通與家長議題：小孩家長是教授,質疑你的專業、想要介入你的教學,你怎麼做 (台中市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 4, "regions": ["台中市"], "isIntro": false, "q": "親師溝通與家長議題：指導科展的經驗中遇過最困難跟最開心的事情,有沒有遇過導師或家長不配合的狀況,你如何處理? (台中市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 5, "regions": ["台中市"], "isIntro": false, "q": "親師溝通與家長議題：萬一遇到家長會長或委員的小孩想參加科展,你會怎麼因應? (台中市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 6, "regions": ["台中市"], "isIntro": false, "q": "親師溝通與家長議題：妳認為親師溝通重不重要?那妳會怎麼進行親師溝通? (台中市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 7, "regions": ["台中市"], "isIntro": false, "q": "親師溝通與家長議題：學生被摸屁股驚動雙方家長跟學校要怎麼處理 (台中市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 8, "regions": ["台北市"], "isIntro": false, "q": "親師溝通與家長議題：如何和家長溝通 (台北市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 9, "regions": ["台北市"], "isIntro": false, "q": "親師溝通與家長議題：音樂班家長對孩子的學習與升學往往有較高期待,若家長之間因理念不同而產生衝突,您會如何建立良好的親師合作氛圍? (台北市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 10, "regions": ["台北市", "新北市"], "isIntro": false, "q": "親師溝通與家長議題：你會如何親師溝通 (台北市、新北市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 11, "regions": ["台南市"], "isIntro": false, "q": "親師溝通與家長議題：你是導師,班上有學生一直缺課,家長只有口頭請假,你會怎麼處理? (台南市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 12, "regions": ["台南市"], "isIntro": false, "q": "親師溝通與家長議題：如果老師和家長溝通了,還是一樣沒有改善,老師會再怎麼溝通? (台南市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 13, "regions": ["台南市"], "isIntro": false, "q": "親師溝通與家長議題：學扶個案什麼時候可以結案?如果結案了,但導師提出想法,認為學生能力未到,應該繼續參加學扶,家長也沒意見,那學扶小組要採納導師到意見嗎? (台南市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 14, "regions": ["嘉義市"], "isIntro": false, "q": "親師溝通與家長議題：讓家長信任你的具體例子?(因上一題回答親師溝通) (嘉義市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 15, "regions": ["嘉義市"], "isIntro": false, "q": "親師溝通與家長議題：當家長突然衝進教室質疑老師處理事情不對,你會怎麼處理? (嘉義市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 16, "regions": ["嘉義縣"], "isIntro": false, "q": "親師溝通與家長議題：如果家長來學校跟老師說孩子被同學欺負,你會怎麼做? (嘉義縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 17, "regions": ["嘉義縣"], "isIntro": false, "q": "親師溝通與家長議題：家長質疑你的規定讓小孩不幸福,你要怎麼做? (嘉義縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 18, "regions": ["嘉義縣"], "isIntro": false, "q": "親師溝通與家長議題：接續如果家長之後請民代跟校長說,然後校長要你道歉的話你要怎麼辦? (嘉義縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 19, "regions": ["宜蘭縣"], "isIntro": false, "q": "親師溝通與家長議題：家長質疑你的教學,你該如何處理 (宜蘭縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 20, "regions": ["屏東縣"], "isIntro": false, "q": "親師溝通與家長議題：如果因為 B 同學長期有偷竊或不告而取 A 同學物品狀況,A 家長怒氣沖沖的衝到教室要質問 B 同學,你是導師會怎麼做? (屏東縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 21, "regions": ["彰化縣"], "isIntro": false, "q": "親師溝通與家長議題：如果家長告訴你,他家的小孩比較皮,讓老師想怎麼管就怎麼管,你會如何與家長對話溝通? (彰化縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 22, "regions": ["彰化縣"], "isIntro": false, "q": "親師溝通與家長議題：如果家長告訴你,他家的小孩比較皮,讓老師想怎麼管就怎麼管,你會如何與家長對話溝通? (彰化縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 23, "regions": ["彰化縣"], "isIntro": false, "q": "親師溝通與家長議題：是否遇過難溝通的家長?如何解決? (彰化縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 24, "regions": ["彰化縣"], "isIntro": false, "q": "親師溝通與家長議題：如果有學生的家長幫孩子請假,帶他去山上修行三天,你會怎麼處理? (彰化縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 25, "regions": ["彰化縣"], "isIntro": false, "q": "親師溝通與家長議題：你沒有帶班經驗,如果今年當上正式教師,怎麼讓家長信服你的帶班能力 (彰化縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 26, "regions": ["新北市"], "isIntro": false, "q": "親師溝通與家長議題：面對家長的質疑你會怎麼應對?請從教學面與輔導面敘述 (新北市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 27, "regions": ["新北市"], "isIntro": false, "q": "親師溝通與家長議題：如何跟家長溝通 (新北市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 28, "regions": ["新北市"], "isIntro": false, "q": "親師溝通與家長議題：假日時會不會接家長電話 (新北市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 29, "regions": ["新北市"], "isIntro": false, "q": "親師溝通與家長議題：如何跟不同的人相處，比如行政、家長等(新北市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 30, "regions": ["新北市"], "isIntro": false, "q": "親師溝通與家長議題：學生在營養午餐中發現了蟑螂,當下引起班上恐慌,請問身為導師的你會怎麼處理? (新北市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 31, "regions": ["新北市"], "isIntro": false, "q": "親師溝通與家長議題：請教學生在班上引發衝突,請問你會怎麼處理?並且如何跟雙方家長溝通? (新北市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 32, "regions": ["桃園市"], "isIntro": false, "q": "親師溝通與家長議題：遇到學生和家長的說法不一,你會如何處理 (桃園市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 33, "regions": ["桃園市"], "isIntro": false, "q": "親師溝通與家長議題：家長詢問學生的識字量 (桃園市 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 34, "regions": ["花蓮縣"], "isIntro": false, "q": "親師溝通與家長議題：學生疫情過後堅持自己要戴口罩,家長也同意學生這麼做,而且說自己有肖像權,如果是你,你會怎麼處理? (花蓮縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 35, "regions": ["花蓮縣"], "isIntro": false, "q": "親師溝通與家長議題：親師關係重要嗎?你如何在班上經營你的親師關係? (花蓮縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 36, "regions": ["苗栗縣"], "isIntro": false, "q": "親師溝通與家長議題：你很年輕,家長質疑你的教學該怎麼辦 (苗栗縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 37, "regions": ["雲林縣"], "isIntro": false, "q": "親師溝通與家長議題：遇到學校家長不諒解,怎麼辦? (雲林縣 國小|普通科)"},
+        {"topic": "親師溝通與家長議題", "num": 38, "regions": ["高雄市"], "isIntro": false, "q": "親師溝通與家長議題：如果家長雖然說不要求孩子的成績,但成績出來後又覺得考不好,該怎麼辦?(高雄市 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 1, "regions": ["南投縣"], "isIntro": false, "q": "學生輔導與情境處理：班上同學筆不見了，如何處理 (南投縣 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 2, "regions": ["台中市"], "isIntro": false, "q": "學生輔導與情境處理：抄襲作業如何處理 (台中市 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 3, "regions": ["台中市"], "isIntro": false, "q": "學生輔導與情境處理：如果您發現班上有孩子被排擠的狀況,您如何處理 (台中市 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 4, "regions": ["台中市"], "isIntro": false, "q": "學生輔導與情境處理：請問你在半年實習的過程中,有輔導學生的經驗嗎?在看到實習輔導師的作為之後,你學到了什麼? (台中市 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 5, "regions": ["台北市"], "isIntro": false, "q": "學生輔導與情境處理：如果班上學生出現小團體現象,甚至形成排擠或人際衝突,您會如何介入與輔導? (台北市 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 6, "regions": ["嘉義市"], "isIntro": false, "q": "學生輔導與情境處理：如果班上有學生情緒突然失控,你會怎麼辦? (嘉義市 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 7, "regions": ["宜蘭縣"], "isIntro": false, "q": "學生輔導與情境處理：如果班級內部有行為偏差的學生如何管理 (宜蘭縣 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 8, "regions": ["屏東縣"], "isIntro": false, "q": "學生輔導與情境處理：如果學生對你設計的課程沒興趣怎麼辦 (屏東縣 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 9, "regions": ["屏東縣"], "isIntro": false, "q": "學生輔導與情境處理：學生衝突事件處理流程 (屏東縣 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 10, "regions": ["屏東縣"], "isIntro": false, "q": "學生輔導與情境處理：若有人在課堂上打架要如何處理?(屏東縣 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 11, "regions": ["屏東縣"], "isIntro": false, "q": "學生輔導與情境處理：若不幸被發分發至小校並被要求承擔多項職務會願意嗎? (屏東縣 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 12, "regions": ["彰化縣"], "isIntro": false, "q": "學生輔導與情境處理：如果在上體育課的時候,有同學不見了,你會怎麼做? (彰化縣 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 13, "regions": ["彰化縣"], "isIntro": false, "q": "學生輔導與情境處理：在實習過程中,有沒有遇到學生的問題比較有挑戰? (彰化縣 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 14, "regions": ["彰化縣"], "isIntro": false, "q": "學生輔導與情境處理：學生不想來上學在校門口哭? (彰化縣 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 15, "regions": ["新北市"], "isIntro": false, "q": "學生輔導與情境處理：如何協助在課堂表現對英語沒興趣的學生? (新北市 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 16, "regions": ["新北市"], "isIntro": false, "q": "學生輔導與情境處理：如果今天你的班上有學生打架,你要怎麼處理這個事情? (新北市 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 17, "regions": ["新北市"], "isIntro": false, "q": "學生輔導與情境處理：從輔導老師身上學到的 (新北市 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 18, "regions": ["新北市"], "isIntro": false, "q": "學生輔導與情境處理：有遇到都不想學習的學生嗎 (新北市 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 19, "regions": ["新竹縣"], "isIntro": false, "q": "學生輔導與情境處理：如果學生去廁所被其他同學爬到門上偷窺,說感到不適,你怎處理? (新竹縣 國小|普通科)"},
+        {"topic": "學生輔導與情境處理", "num": 20, "regions": ["苗栗縣"], "isIntro": false, "q": "學生輔導與情境處理：現在學生使用 3C 時間長,視力狀況不佳,如何因應 (苗栗縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 1, "regions": ["屏東縣"], "isIntro": false, "q": "教學策略與課程設計：差異化教學如何呈現 ?(屏東縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 2, "regions": ["新竹市"], "isIntro": false, "q": "教學策略與課程設計：SDGs 議題如何融入與教學 (新竹市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 3, "regions": ["台中市"], "isIntro": false, "q": "教學策略與課程設計：SEL 如何融入班級經營或課堂上施行 (台中市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 4, "regions": ["台中市"], "isIntro": false, "q": "教學策略與課程設計：您若帶高年級學生程度差異大,您要如何進行差異化教學 (台中市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 5, "regions": ["台中市"], "isIntro": false, "q": "教學策略與課程設計：如何推閱讀 (台中市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 6, "regions": ["台中市"], "isIntro": false, "q": "教學策略與課程設計：選擇科展學生的標準是什麼? (台中市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 7, "regions": ["台中市"], "isIntro": false, "q": "教學策略與課程設計：雙語課程與英語課比較差異 (台中市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 8, "regions": ["台中市"], "isIntro": false, "q": "教學策略與課程設計：雙語教學中,學生程度落差很大,這時你的具體策略是什麼? (台中市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 9, "regions": ["台中市"], "isIntro": false, "q": "教學策略與課程設計：SEL 融入班級經營 有沒有什麼實際例子 (台中市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 10, "regions": ["台北市"], "isIntro": false, "q": "教學策略與課程設計：如何在台北市國小融入雙語? (台北市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 11, "regions": ["台北市", "新北市"], "isIntro": false, "q": "教學策略與課程設計：雙語怎麼實施(學生程度不一) (台北市、新北市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 12, "regions": ["台南市"], "isIntro": false, "q": "教學策略與課程設計：如何課中差異化? (台南市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 13, "regions": ["台南市"], "isIntro": false, "q": "教學策略與課程設計：如何在數學課進行差異化教學 (台南市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 14, "regions": ["嘉義市"], "isIntro": false, "q": "教學策略與課程設計：雙語在很多學校裡面都有雙峰的情況,你身為雙語老師,你怎麼看這個現象,可以做些什麼呢? (嘉義市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 15, "regions": ["嘉義市"], "isIntro": false, "q": "教學策略與課程設計：對國家目前推行的雙語教育的看法? (嘉義市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 16, "regions": ["嘉義縣"], "isIntro": false, "q": "教學策略與課程設計：說說看對素養的理解? (嘉義縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 17, "regions": ["嘉義縣"], "isIntro": false, "q": "教學策略與課程設計：你會如何進行素養導向的教學? (嘉義縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 18, "regions": ["嘉義縣"], "isIntro": false, "q": "教學策略與課程設計：實驗教育學校與一般縣立國小的差別? (嘉義縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 19, "regions": ["宜蘭縣"], "isIntro": false, "q": "教學策略與課程設計：身為一般師如何融入雙語教育 (宜蘭縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 20, "regions": ["宜蘭縣"], "isIntro": false, "q": "教學策略與課程設計：擔任行政後如果學校指派你辦雙語營隊但同學年老師都不配合怎麼辦 (宜蘭縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 21, "regions": ["屏東縣"], "isIntro": false, "q": "教學策略與課程設計：怎麼帶閱讀? (屏東縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 22, "regions": ["屏東縣"], "isIntro": false, "q": "教學策略與課程設計：有什麼閱讀探究課程的例子?他們有什麼學習成效? (屏東縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 23, "regions": ["屏東縣"], "isIntro": false, "q": "教學策略與課程設計：如果有個學習低落的孩子,說爸爸開怪手的,我不讀這個也可以,那麼你怎麼帶他閱讀? (屏東縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 24, "regions": ["屏東縣"], "isIntro": false, "q": "教學策略與課程設計：STEAM 很夯，現在素養導向題目都越來越長,而且學生閱讀能力下降,常常看不懂題目,你會如何應對 (屏東縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 25, "regions": ["屏東縣"], "isIntro": false, "q": "教學策略與課程設計：自發互動共好是 108 課綱核心,你會如何引導學生「自學」? (屏東縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 26, "regions": ["屏東縣"], "isIntro": false, "q": "教學策略與課程設計：雙語課程設計 (屏東縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 27, "regions": ["屏東縣"], "isIntro": false, "q": "教學策略與課程設計：雙語雙峰現象如何解決 (屏東縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 28, "regions": ["彰化縣"], "isIntro": false, "q": "教學策略與課程設計：差異化教學如何實施 (彰化縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 29, "regions": ["彰化縣"], "isIntro": false, "q": "教學策略與課程設計：108 課綱的核心? (彰化縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 30, "regions": ["彰化縣"], "isIntro": false, "q": "教學策略與課程設計：什麼叫做核心素養? (彰化縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 31, "regions": ["彰化縣"], "isIntro": false, "q": "教學策略與課程設計：何謂差異化教學 (彰化縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 32, "regions": ["彰化縣"], "isIntro": false, "q": "教學策略與課程設計：Sel 的運用與異同? (彰化縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 33, "regions": ["彰化縣"], "isIntro": false, "q": "教學策略與課程設計：學生程度不均,如何差異化教學 (彰化縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 34, "regions": ["新北市"], "isIntro": false, "q": "教學策略與課程設計：跨領域教學如何實施? (新北市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 35, "regions": ["新北市"], "isIntro": false, "q": "教學策略與課程設計：現在的世代需要跨領域,能告訴我老師需要具備的三個跨領域的能力嗎? (新北市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 36, "regions": ["新北市"], "isIntro": false, "q": "教學策略與課程設計：怎麼在偏鄉推動雙語教育 (新北市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 37, "regions": ["新北市"], "isIntro": false, "q": "教學策略與課程設計：新北市的公立幼兒園基本上都是 3-6 歲混齡,你會如何針對不同年齡層進行團討? (新北市 幼兒園|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 38, "regions": ["新北市"], "isIntro": false, "q": "教學策略與課程設計：你知道 SDGs 嗎?你會如何融入課程 (新北市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 39, "regions": ["新竹縣"], "isIntro": false, "q": "教學策略與課程設計：學習扶助用什麼方式協助學生學習,後續在測驗時通過比例? (新竹縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 40, "regions": ["新竹縣"], "isIntro": false, "q": "教學策略與課程設計：你如何提升學生的學習興趣,讓他們覺得因為想學而學習?請舉實際例子。 (新竹縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 41, "regions": ["新竹縣"], "isIntro": false, "q": "教學策略與課程設計：學力檢測後,接了一個五年級,在幾何概念特別薄弱,老師可以怎麼帶領學生? (新竹縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 42, "regions": ["新竹縣"], "isIntro": false, "q": "教學策略與課程設計：接高年級班級,要如何帶閱讀教學? (新竹縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 43, "regions": ["新竹縣"], "isIntro": false, "q": "教學策略與課程設計：SEL 結合藝術,如何推動? (新竹縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 44, "regions": ["桃園市"], "isIntro": false, "q": "教學策略與課程設計：你是如何實施差異化教學? (桃園市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 45, "regions": ["桃園市"], "isIntro": false, "q": "教學策略與課程設計：出一題素養導向的題目 (桃園市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 46, "regions": ["桃園市"], "isIntro": false, "q": "教學策略與課程設計：閱讀移動城堡如何推動執行? (桃園市 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 47, "regions": ["苗栗縣"], "isIntro": false, "q": "教學策略與課程設計：怎麼解決學生學力低的狀況? (苗栗縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 48, "regions": ["苗栗縣"], "isIntro": false, "q": "教學策略與課程設計：學習扶助參與率很低,很容易辦不成,如何增加參與率? (苗栗縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 49, "regions": ["南投縣"], "isIntro": false, "q": "教學策略與課程設計：何謂學習扶助(南投縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 50, "regions": ["南投縣"], "isIntro": false, "q": "教學策略與課程設計：如何提升學生學力(南投縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 51, "regions": ["南投縣"], "isIntro": false, "q": "教學策略與課程設計：如何將家庭教育納入提升學生學力(南投縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 52, "regions": ["雲林縣"], "isIntro": false, "q": "教學策略與課程設計：對於九年一貫的看法? (雲林縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 53, "regions": ["雲林縣"], "isIntro": false, "q": "教學策略與課程設計：九貫與十二年國教的差異 (雲林縣 國小|普通科)"},
+        {"topic": "教學策略與課程設計", "num": 54, "regions": ["高雄市"], "isIntro": false, "q": "教學策略與課程設計：關於分組合作學習,你認為什麼時候用到異質性分組,什麼時候用到同質性分組?以科目來舉例 (高雄市 國小|普通科)"},
+        {"topic": "班級經營", "num": 1, "regions": ["南投縣"], "isIntro": false, "q": "班級經營：如果你是導師,你會如何安排班上學生暑期的作業安排? (南投縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 2, "regions": ["台中市"], "isIntro": false, "q": "班級經營：如果學校只剩生教組長和高年級後母班這兩個缺,您會怎麼選擇,為什麼?覺得自己什麼性格符合? (台中市 國小|普通科)"},
+        {"topic": "班級經營", "num": 3, "regions": ["台中市"], "isIntro": false, "q": "班級經營：班上小孩在廁所抽電子煙你怎麼處理 (台中市 國小|普通科)"},
+        {"topic": "班級經營", "num": 4, "regions": ["台中市"], "isIntro": false, "q": "班級經營：因材網如何在班級實施? (台中市 國小|普通科)"},
+        {"topic": "班級經營", "num": 5, "regions": ["台中市"], "isIntro": false, "q": "班級經營：品格教育實習學校有實施嗎?在班級經營中如何呈現? (台中市 國小|普通科)"},
+        {"topic": "班級經營", "num": 6, "regions": ["台中市"], "isIntro": false, "q": "班級經營：如果你未來接到六年級導師,班上有位學生網路成癮,常常有缺席的狀況,你會如何處理? (台中市 國小|普通科)"},
+        {"topic": "班級經營", "num": 7, "regions": ["台中市"], "isIntro": false, "q": "班級經營：請說出一個目前台中市正在推行的教育政策,而您如何在班級上執行? (台中市 國小|普通科)"},
+        {"topic": "班級經營", "num": 8, "regions": ["台中市"], "isIntro": false, "q": "班級經營：何謂社會情緒?如何運用在班級? (台中市 國小|普通科)"},
+        {"topic": "班級經營", "num": 9, "regions": ["台北市"], "isIntro": false, "q": "班級經營：會如何安排班親會? (台北市 國小|普通科)"},
+        {"topic": "班級經營", "num": 10, "regions": ["台北市"], "isIntro": false, "q": "班級經營：高年級導師跟行政職想選哪一個? (台北市 國小|普通科)"},
+        {"topic": "班級經營", "num": 11, "regions": ["台北市"], "isIntro": false, "q": "班級經營：不當老師會做什麼? (台北市 國小|普通科)"},
+        {"topic": "班級經營", "num": 12, "regions": ["台北市", "新北市"], "isIntro": false, "q": "班級經營：高年級如何進行班級經營 (台北市、新北市 國小|普通科)"},
+        {"topic": "班級經營", "num": 13, "regions": ["台北市", "新北市"], "isIntro": false, "q": "班級經營：開學前一週與開學後一週的班級經營 (台北市、新北市 國小|普通科)"},
+        {"topic": "班級經營", "num": 14, "regions": ["台南市"], "isIntro": false, "q": "班級經營：帶班時,哪些時候會請求行政支持 (台南市 國小|普通科)"},
+        {"topic": "班級經營", "num": 15, "regions": ["嘉義縣"], "isIntro": false, "q": "班級經營：生教組長/事務組長/高年級導師,你要選哪一個? (嘉義縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 16, "regions": ["嘉義縣"], "isIntro": false, "q": "班級經營：你身為導師,如果班上孩子有班對,你會如何看待及如何做? (嘉義縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 17, "regions": ["嘉義縣"], "isIntro": false, "q": "班級經營：你想當級任還是科任?幾年級導師 (嘉義縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 18, "regions": ["嘉義縣"], "isIntro": false, "q": "班級經營：你的班規,接新班級前要做的三件事情 (嘉義縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 19, "regions": ["宜蘭縣"], "isIntro": false, "q": "班級經營：情境題:班上孩子有糾紛,老師該如何處理 (宜蘭縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 20, "regions": ["宜蘭縣"], "isIntro": false, "q": "班級經營：你知道哪些教育政策?在班上如何落實? (宜蘭縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 21, "regions": ["屏東縣"], "isIntro": false, "q": "班級經營：承上,你是導師,你會做哪些紀錄? (屏東縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 22, "regions": ["屏東縣"], "isIntro": false, "q": "班級經營：請問你對班級經營的想法是什麼?你覺得偏鄉的困難是什麼?你怎麼做? (屏東縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 23, "regions": ["彰化縣"], "isIntro": false, "q": "班級經營：在新接一個班級的時候會做的三件事 (彰化縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 24, "regions": ["彰化縣"], "isIntro": false, "q": "班級經營：彰化近年強調拔尖扶弱,你在班上會怎麼做? (彰化縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 25, "regions": ["彰化縣"], "isIntro": false, "q": "班級經營：教學理念如何應用在班級經營上 (彰化縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 26, "regions": ["彰化縣"], "isIntro": false, "q": "班級經營：有沒有導師經歷 (彰化縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 27, "regions": ["彰化縣"], "isIntro": false, "q": "班級經營：帶班讓你印象最深刻的事情? (彰化縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 28, "regions": ["新北市"], "isIntro": false, "q": "班級經營：你覺得導師與其他職位的不同是什麼? (新北市 國小|普通科)"},
+        {"topic": "班級經營", "num": 29, "regions": ["新北市"], "isIntro": false, "q": "班級經營：如果你是六年級畢業班的導師,你會如何規劃畢業系列活動? (新北市 國小|普通科)"},
+        {"topic": "班級經營", "num": 30, "regions": ["新北市"], "isIntro": false, "q": "班級經營：如果今天要你帶高年級,你會做什麼準備工作? (新北市 國小|普通科)"},
+        {"topic": "班級經營", "num": 31, "regions": ["新北市"], "isIntro": false, "q": "班級經營：你好像沒有帶班的經驗,那你要怎麼落實你的教育理念? (新北市 國小|普通科)"},
+        {"topic": "班級經營", "num": 32, "regions": ["新北市"], "isIntro": false, "q": "班級經營：教育理念如何應用在班級經營 (新北市 國小|普通科)"},
+        {"topic": "班級經營", "num": 33, "regions": ["新北市"], "isIntro": false, "q": "班級經營：什麼是好的班級經營(新北市 國小|普通科)"},
+        {"topic": "班級經營", "num": 34, "regions": ["新北市"], "isIntro": false, "q": "班級經營：新老師帶高年級,你的班經理念核心 (新北市 國小|普通科)"},
+        {"topic": "班級經營", "num": 35, "regions": ["新竹縣"], "isIntro": false, "q": "班級經營：班導師和科任怎麼選擇?理由?(新竹縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 36, "regions": ["新竹縣"], "isIntro": false, "q": "班級經營：低中高年級的班級經營方式分別為何? (新竹縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 37, "regions": ["新竹縣"], "isIntro": false, "q": "班級經營：新任教師對班級經營著重的面向,如何進行班級經營? (新竹縣 國小|普通科)"},
+        {"topic": "班級經營", "num": 38, "regions": ["桃園市"], "isIntro": false, "q": "班級經營：六年級導師跟生教組長二選一 (桃園市 國小|普通科)"},
+        {"topic": "班級經營", "num": 39, "regions": ["桃園市"], "isIntro": false, "q": "班級經營：擔任生教組長期間導師把有情緒的孩子帶過來你怎麼辦? (桃園市 國小|普通科)"},
+        {"topic": "班級經營", "num": 40, "regions": ["桃園市", "台北市"], "isIntro": false, "q": "班級經營：桃園與台北的代理面對的學生有非常大的不同,如果考上你會怎麼做班級經營? (桃園市 國小|普通科)"},
+        {"topic": "班級經營", "num": 41, "regions": ["桃園市"], "isIntro": false, "q": "班級經營：如果讓你選擇六年級導師與行政(可能是教學或者註冊)你會選擇哪一個職位?為什麼? (桃園市 國小|普通科)"},
+        {"topic": "班級經營", "num": 42, "regions": ["桃園市"], "isIntro": false, "q": "班級經營：代理的是高年級,但如果未來讓你帶領的是一年級的班級,你會怎麼轉變? (桃園市 國小|普通科)"},
+        {"topic": "班級經營", "num": 43, "regions": ["花蓮縣"], "isIntro": false, "q": "班級經營：你在班上最重識學生的什麼能力?妳如何培養? (花蓮縣 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 1, "regions": ["台中市"], "isIntro": false, "q": "行政意願與經歷：行政意願如何 (台中市 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 2, "regions": ["台中市"], "isIntro": false, "q": "行政意願與經歷：在偏鄉學校帶過什麼社團?兼過什麼行政職務?心路歷程如何? (台中市 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 3, "regions": ["嘉義縣"], "isIntro": false, "q": "行政意願與經歷：說說看生教組長的業務範疇? (嘉義縣 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 4, "regions": ["嘉義縣"], "isIntro": false, "q": "行政意願與經歷：如果未來到學校馬上接任學務主任,你會做什麼準備? (嘉義縣 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 5, "regions": ["屏東縣"], "isIntro": false, "q": "行政意願與經歷：行政實習做了什麼? (屏東縣 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 6, "regions": ["屏東縣"], "isIntro": false, "q": "行政意願與經歷：如果你做行政,你覺得自己適合哪個位子? (屏東縣 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 7, "regions": ["彰化縣"], "isIntro": false, "q": "行政意願與經歷：你怎麼看待教師兼任行政一事? (彰化縣 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 8, "regions": ["彰化縣"], "isIntro": false, "q": "行政意願與經歷：如果你來到一間學校後身兼兩份行政工作,你會怎麼調適你的身心壓力? (彰化縣 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 9, "regions": ["新北市"], "isIntro": false, "q": "行政意願與經歷：你有提到有處理行政事務能力,如果今天你是一個生教組長,你認為生教組長需要具備哪三個特質? (新北市 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 10, "regions": ["新北市"], "isIntro": false, "q": "行政意願與經歷：學校行政妳想接哪一組?為什麼? (新北市 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 11, "regions": ["新北市"], "isIntro": false, "q": "行政意願與經歷：如果擔任生教組長,你會怎麼做 (新北市 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 12, "regions": ["新竹市"], "isIntro": false, "q": "行政意願與經歷：如果成為老師後,校長請你當教學組長你願意嗎? (新竹市 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 13, "regions": ["新竹縣"], "isIntro": false, "q": "行政意願與經歷：若當訓育組長,如何結合藝術專長帶領學校? (新竹縣 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 14, "regions": ["花蓮縣"], "isIntro": false, "q": "行政意願與經歷：行政如何與大家保持好的溝通與一起增能 (花蓮縣 國小|普通科)"},
+        {"topic": "行政意願與經歷", "num": 15, "regions": ["苗栗縣"], "isIntro": false, "q": "行政意願與經歷：接任行政的意願 (苗栗縣 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 1, "regions": ["台中市"], "isIntro": false, "q": "在地認識與教育政策：待過哪些偏鄉學校,分別有什麼困境跟如何克服? (台中市 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 2, "regions": ["台北市"], "isIntro": false, "q": "在地認識與教育政策：偏鄉服務的經驗如何幫助台北市的孩子 (台北市 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 3, "regions": ["台北市"], "isIntro": false, "q": "在地認識與教育政策：說出三個臺北市推行的政策 (台北市 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 4, "regions": ["嘉義縣"], "isIntro": false, "q": "在地認識與教育政策：你為什麼想考嘉義縣的教甄?(嘉義縣 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 5, "regions": ["屏東縣"], "isIntro": false, "q": "在地認識與教育政策：你看到偏鄉需要什麼? (屏東縣 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 6, "regions": ["屏東縣"], "isIntro": false, "q": "在地認識與教育政策：你會給偏鄉什麼資源? (屏東縣 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 7, "regions": ["屏東縣"], "isIntro": false, "q": "在地認識與教育政策：你在偏鄉有成功的經驗嗎? (屏東縣 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 8, "regions": ["屏東縣"], "isIntro": false, "q": "在地認識與教育政策：若屏東教育局推出的政策難實施,你會如何應對? (屏東縣 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 9, "regions": ["彰化縣"], "isIntro": false, "q": "在地認識與教育政策：最近發生一名國小老師墜樓的憾事,如果是你遇到學生對你惡言相向,你會如何調適? (彰化縣 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 10, "regions": ["新北市"], "isIntro": false, "q": "在地認識與教育政策：新北市的新的教育政策是要用完午餐再回家,你對這個政策的看法 (新北市 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 11, "regions": ["新北市"], "isIntro": false, "q": "在地認識與教育政策：能說出新北目前的政策嗎? (新北市 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 12, "regions": ["桃園市"], "isIntro": false, "q": "在地認識與教育政策：這次有報考哪些縣市?只有桃園嗎?為什麼? (桃園市 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 13, "regions": ["桃園市"], "isIntro": false, "q": "在地認識與教育政策：你的教學經歷有哪些可以幫助桃園教育 (桃園市 國小|普通科)"},
+        {"topic": "在地認識與教育政策", "num": 14, "regions": ["苗栗縣"], "isIntro": false, "q": "在地認識與教育政策：曾在臺中服務,臺中與苗栗的學生有哪些差異 (苗栗縣 國小|普通科)"},
+        {"topic": "教師壓力與自我調適", "num": 1, "regions": ["台北市"], "isIntro": false, "q": "教師壓力與自我調適：教師工作繁重且壓力大,您平時如何進行自我調適,避免情緒耗竭? (台北市 國小|普通科)"},
+        {"topic": "教師壓力與自我調適", "num": 2, "regions": ["宜蘭縣"], "isIntro": false, "q": "教師壓力與自我調適：老師壓力大的紓壓方式 (宜蘭縣 國小|普通科)"},
+        {"topic": "教師壓力與自我調適", "num": 3, "regions": ["新竹縣"], "isIntro": false, "q": "教師壓力與自我調適：如果你所在的學校老師都較平庸,他們叫你也不要那麼努力做這麼多活動,不然他們壓力很大,你會怎麼因應? (新竹縣 國小|普通科)"},
+        {"topic": "教學經歷與實務分享", "num": 1, "regions": ["彰化縣"], "isIntro": false, "q": "教學經歷與實務分享：你在實習期間遇過讓你印象最深刻的事件是? (彰化縣 國小|普通科)"},
+        {"topic": "教學經歷與實務分享", "num": 2, "regions": ["彰化縣"], "isIntro": false, "q": "教學經歷與實務分享：你會怎麼運用你從實習中獲得的能力? (彰化縣 國小|普通科)"},
+        {"topic": "教學經歷與實務分享", "num": 3, "regions": ["彰化縣"], "isIntro": false, "q": "教學經歷與實務分享：應屆畢業沒有教學經驗,要怎麼讓我們知道你有什麼優勢? (彰化縣 國小|普通科)"},
+        {"topic": "教學經歷與實務分享", "num": 4, "regions": ["新北市"], "isIntro": false, "q": "教學經歷與實務分享：一堂課分為前中後段,哪一段最重要? (新北市 國小|普通科)"},
+        {"topic": "教學經歷與實務分享", "num": 5, "regions": ["新北市"], "isIntro": false, "q": "教學經歷與實務分享：在實習的特殊經驗 (新北市 國小|普通科)"},
+        {"topic": "教學經歷與實務分享", "num": 6, "regions": ["花蓮縣"], "isIntro": false, "q": "教學經歷與實務分享：學扶實際案例 (花蓮縣 國小|普通科)"},
+        {"topic": "教學經歷與實務分享", "num": 7, "regions": ["雲林縣"], "isIntro": false, "q": "教學經歷與實務分享：你的教學經驗 (雲林縣 國小|普通科)"},
+        {"topic": "教學經歷與實務分享", "num": 8, "regions": ["高雄市"], "isIntro": false, "q": "教學經歷與實務分享：近期讀過印象深刻的一本書,對你的啟發? (高雄市 國小|普通科)"},
+        {"topic": "教育理念與時事觀點", "num": 1, "regions": ["台中市"], "isIntro": false, "q": "教育理念與時事觀點：一句話說明教育理念 (台中市 國小|普通科)"},
+        {"topic": "教育理念與時事觀點", "num": 2, "regions": ["台北市"], "isIntro": false, "q": "教育理念與時事觀點：老師具備的核心條件。 (台北市 國小|普通科)"},
+        {"topic": "教育理念與時事觀點", "num": 3, "regions": ["台南市"], "isIntro": false, "q": "教育理念與時事觀點：你認為最重要的三個品德教育? (台南市 國小|普通科)"},
+        {"topic": "教育理念與時事觀點", "num": 4, "regions": ["基隆市"], "isIntro": false, "q": "教育理念與時事觀點：你認為現在只有普教資格的老師,與有雙證的老師,哪一個更適合現在的教育現場? (基隆市 國小|普通科)"},
+        {"topic": "教育理念與時事觀點", "num": 5, "regions": ["屏東縣"], "isIntro": false, "q": "教育理念與時事觀點：最近老師有在看什麼卡通嗎? (屏東縣 國小|普通科)"},
+        {"topic": "教育理念與時事觀點", "num": 6, "regions": ["彰化縣"], "isIntro": false, "q": "教育理念與時事觀點：教師圖像中,你認為你什麼做得好?什麼還需要加強? (彰化縣 國小|普通科)"},
+        {"topic": "教育理念與時事觀點", "num": 7, "regions": ["彰化縣"], "isIntro": false, "q": "教育理念與時事觀點：你覺得怎麼樣是個好老師? (彰化縣 國小|普通科)"},
+        {"topic": "教育理念與時事觀點", "num": 8, "regions": ["新北市"], "isIntro": false, "q": "教育理念與時事觀點：教學過程三個環節,你認為哪一部分最重要?為什麼? (新北市 國小|普通科)"},
+        {"topic": "教育理念與時事觀點", "num": 9, "regions": ["新北市"], "isIntro": false, "q": "教育理念與時事觀點：你認為學生喜歡什麼樣的老師 (新北市 國小|普通科)"},
+        {"topic": "教育理念與時事觀點", "num": 10, "regions": ["新竹縣"], "isIntro": false, "q": "教育理念與時事觀點：你認為你最適合擔任老師的一項特質 (新竹縣 國小|普通科)"},
+        {"topic": "教育理念與時事觀點", "num": 11, "regions": ["雲林縣"], "isIntro": false, "q": "教育理念與時事觀點：你的教育理念跟對於教師定位的看法 (雲林縣 國小|普通科)"},
+        {"topic": "教育理念與時事觀點", "num": 12, "regions": ["高雄市"], "isIntro": false, "q": "教育理念與時事觀點：請用一句話說明你的教育理念 (高雄市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 1, "regions": ["台中市"], "isIntro": false, "q": "其他綜合情境題：你怎麼用敏銳的觀察力接住孩子 (台中市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 2, "regions": ["台中市"], "isIntro": false, "q": "其他綜合情境題：之前在哪些學校服務過,如果將來分發希望在哪個區域服務? (台中市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 3, "regions": ["台中市"], "isIntro": false, "q": "其他綜合情境題：生對師的肢體衝突如何解決 (台中市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 4, "regions": ["台中市"], "isIntro": false, "q": "其他綜合情境題：如何落實多元文化與國際教育 (台中市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 5, "regions": ["台中市"], "isIntro": false, "q": "其他綜合情境題：請你舉出 5 個教育專有名詞,不用說明,只要名詞 (台中市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 6, "regions": ["台中市"], "isIntro": false, "q": "其他綜合情境題：妳有長期代課的經驗,是擔任什麼老師?(科任老師)那妳接一個新的班的時候會做什麼事? (台中市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 7, "regions": ["台中市"], "isIntro": false, "q": "其他綜合情境題：如果有兩位學生在掃地時間調皮打鬧,有一位被掃具打到眼角,血流如注,請問老師您怎麼處理? (台中市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 8, "regions": ["台中市"], "isIntro": false, "q": "其他綜合情境題：那融入課程內的話，會與哪些議題結合 (台中市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 9, "regions": ["台北市", "新北市"], "isIntro": false, "q": "其他綜合情境題：高年級國際教育 (台北市、新北市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 10, "regions": ["台北市", "新北市"], "isIntro": false, "q": "其他綜合情境題：你會想要帶給孩子什麼,你有什麼能力能做到 (台北市、新北市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 11, "regions": ["台北市"], "isIntro": false, "q": "其他綜合情境題：何謂剩食教育 (台北市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 12, "regions": ["台北市", "新北市"], "isIntro": false, "q": "其他綜合情境題：說明你會如何佈置口試當下的教室環境 (台北市、新北市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 13, "regions": ["台南市"], "isIntro": false, "q": "其他綜合情境題：如何推動品德教育(列舉 3 點) (台南市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 14, "regions": ["嘉義市"], "isIntro": false, "q": "其他綜合情境題：對你而言,教育是什麼 (嘉義市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 15, "regions": ["嘉義縣"], "isIntro": false, "q": "其他綜合情境題：學生對教師不滿,罵老師三字經,你如何因應?當下與事後處理? (嘉義縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 16, "regions": ["嘉義縣"], "isIntro": false, "q": "其他綜合情境題：學生遲到你如何解決? (嘉義縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 17, "regions": ["嘉義縣"], "isIntro": false, "q": "其他綜合情境題：學生熱衷宗廟活動,你該如何將學生拉回教室? (嘉義縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 18, "regions": ["嘉義縣"], "isIntro": false, "q": "其他綜合情境題：想當老師的三個理由 (嘉義縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 19, "regions": ["嘉義縣"], "isIntro": false, "q": "其他綜合情境題：如果學生學習成績低落,說出五個你的做法 (嘉義縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 20, "regions": ["嘉義縣"], "isIntro": false, "q": "其他綜合情境題：你覺得你今天口試的回答幾分 (嘉義縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 21, "regions": ["宜蘭縣"], "isIntro": false, "q": "其他綜合情境題：如何精進自己 (宜蘭縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 22, "regions": ["宜蘭縣"], "isIntro": false, "q": "其他綜合情境題：三個理由說服我錄取你 (宜蘭縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 23, "regions": ["屏東縣"], "isIntro": false, "q": "其他綜合情境題：如果要擔任五年級班導要做什麼準備 (屏東縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 24, "regions": ["屏東縣"], "isIntro": false, "q": "其他綜合情境題：學生之間有糾紛你怎麼處理? (屏東縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 25, "regions": ["屏東縣"], "isIntro": false, "q": "其他綜合情境題：剛剛你有提到識字量,你怎麼做才能提升?真的有效嗎? (屏東縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 26, "regions": ["屏東縣"], "isIntro": false, "q": "其他綜合情境題：一句話描述你對教育的初衷 (屏東縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 27, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：妳目前在教學現場遇到最大的困難是什麼? (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 28, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：極端氣候下,如果到校發現教室窗戶破掉,我會怎麼做? (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 29, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：覺得自己的教學特質是什麼?怎麼影響學生? (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 30, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：午餐時間會做什麼機會教育? (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 31, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：午餐時間會讓小孩看電視嗎?(彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 32, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：學生攻擊事件頻發,如果你是老師你會如何應對? (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 33, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：如何運用薩提爾在情緒上? (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 34, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：教學中遇到最困難的事情?(剛好敲鐘,沒有回答到) (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 35, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：知道教師專業守則嗎?內容為何 (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 36, "regions": false ? [] : ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：現在教育環境惡劣,我具備什麼樣的教師特質 (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 37, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：你覺得現在最需要帶孩子學習的一個能力會是什麼? (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 38, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：學生在課堂上擺明不想上課，怎麼處理? (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 39, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：遇到大地震時該怎麼做? (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 40, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：因應當前社會學生要學習學習的有哪些? (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 41, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：有學生侮辱教師您該怎麼辦? (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 42, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：國小代課遇到的挑戰 (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 43, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：國際化教育怎麼做 (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 44, "regions": ["彰化縣"], "isIntro": false, "q": "其他綜合情境題：為什麼想要成為老師? (彰化縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 45, "regions": ["新北市"], "isIntro": false, "q": "其他綜合情境題：如何推動品德教育?具體做法? (新北市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 46, "regions": ["新北市"], "isIntro": false, "q": "其他綜合情境題：怎麼推動國際教育 (新北市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 47, "regions": ["新北市"], "isIntro": false, "q": "其他綜合情境題：用一句話說明你準備好要當老師了 (新北市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 48, "regions": ["新北市"], "isIntro": false, "q": "其他綜合情境題：妳心中的教師圖像是什麼? (新北市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 49, "regions": ["新北市"], "isIntro": false, "q": "其他綜合情境題：生命教育課程如何具體規劃在國小課堂當中? (新北市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 50, "regions": ["新北市"], "isIntro": false, "q": "其他綜合情境題：教學時自己最重視哪三件事 (新北市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 51, "regions": ["新北市"], "isIntro": false, "q": "其他綜合情境題：印象最深刻的一件事 (新北市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 52, "regions": ["新北市"], "isIntro": false, "q": "其他綜合情境題：會怎麼佈置教室 (新北市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 53, "regions": ["新北市"], "isIntro": false, "q": "其他綜合情境題：學生都不來上課怎麼辦 (新北市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 54, "regions": ["新竹縣"], "isIntro": false, "q": "其他綜合情境題：如何看待防禦性教學? (新竹縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 55, "regions": ["新竹縣"], "isIntro": false, "q": "其他綜合情境題：怎麼保持對於教育的熱情 (新竹縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 56, "regions": ["新竹縣"], "isIntro": false, "q": "其他綜合情境題：學生發生哮喘該怎麼辦? (新竹縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 57, "regions": ["新竹縣"], "isIntro": false, "q": "其他綜合情境題：你覺得國小生具不具備策展能力? (新竹縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 58, "regions": ["桃園市"], "isIntro": false, "q": "其他綜合情境題：分析低中高年級特質 (桃園市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 59, "regions": ["桃園市"], "isIntro": false, "q": "其他綜合情境題：培養專長重要還是興趣重要? (桃園市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 60, "regions": ["花蓮縣"], "isIntro": false, "q": "其他綜合情境題：你如何提升學生的學力測驗成績? (花蓮縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 61, "regions": ["花蓮縣"], "isIntro": false, "q": "其他綜合情境題：現在面臨教師慌,你爲什麼想當老師? (花蓮縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 62, "regions": ["苗栗縣"], "isIntro": false, "q": "其他綜合情境題：何謂食農教育 (苗栗縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 63, "regions": ["苗栗縣"], "isIntro": false, "q": "其他綜合情境題：何謂防禦教學 (苗栗縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 64, "regions": ["苗栗縣"], "isIntro": false, "q": "其他綜合情境題：現在學生在數學學習困難之處 (苗栗縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 65, "regions": ["苗栗縣"], "isIntro": false, "q": "其他綜合情境題：想要保存文化推廣母語教育,要如何兼顧正式課程 (苗栗縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 66, "regions": ["苗栗縣"], "isIntro": false, "q": "其他綜合情境題：學生沒有自信心,如何協助學生提升 (苗栗縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 67, "regions": ["苗栗縣"], "isIntro": false, "q": "其他綜合情境題：剛去一個新學校,學校請你接五年級的班,你 8 月會做什麼事情 (苗栗縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 68, "regions": false ? [] : ["苗栗縣"], "isIntro": false, "q": "其他綜合情境題：你覺得帶一個新的班最大的挑戰可能是什麼 (苗栗縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 69, "regions": ["苗栗縣"], "isIntro": false, "q": "其他綜合情境題：前面 4-5 位考生都說去情緒角,如果沒用怎麼辦?「當下」會做什麼? (苗栗縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 70, "regions": ["苗栗縣"], "isIntro": false, "q": "其他綜合情境題：很多孩子找藉口不來學校,怎麼做? (苗栗縣 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 71, "regions": ["高雄市"], "isIntro": false, "q": "其他綜合情境題：同學鬧哄哄,都很浮躁的情況下,你處理的流程? (高雄市 國小|普通科)"},
+        {"topic": "其他綜合情境題", "num": 72, "regions": ["高雄市"], "isIntro": false, "q": "其他綜合情境題：如果今天高成就的孩子跟你說,他就是不要帶領低成就的孩子,甚至覺得他沒有那個義務,你會怎麼做? (高雄市 國小|普通科)"}
+      ];
+
+      const panelMembers = [
+        { name: '口試委員 1', role: '教學／課程', style: 'shirt',  glasses: true,  hair: 'short', pants: '#111827', skin: '#e8b99a' },
+        { name: '口試委員 2', role: '主審／綜合', style: 'blazer', glasses: true,  hair: 'bob',   pants: '#111827', skin: '#e2b192' },
+        { name: '口試委員 3', role: '學務／輔導', style: 'vest',   glasses: false, hair: 'mid',   pants: '#111827', skin: '#e6b698' },
+      ];
+
+      // 繪製首頁 QR Code（僅在可公開連線的 http/https 網址時產生可掃碼圖示；本機/沙盒/blob 則明確提示無法直接掃碼）
+      const rawHref = (window.location && window.location.href) ? window.location.href : '';
+      const isPublicHttp = /^https?:\/\//i.test(rawHref) &&
+        !/^(https?:\/\/)?(localhost|127\.0\.0\.1|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(rawHref);
+      const qrUrlText = document.getElementById('qrUrlText');
+      const qc = document.getElementById('qrCanvas');
+
+      (function renderQrStatus() {
+        if (!qc || !qc.getContext) return;
+        const qctx = qc.getContext('2d');
+        qctx.fillStyle = '#ffffff';
+        qctx.fillRect(0, 0, qc.width, qc.height);
+
+        if (!isPublicHttp) {
+          if (qrUrlText) {
+            qrUrlText.textContent = '目前為本機／預覽網址，手機無法直接掃碼開啟（需部署至公開 HTTPS 網址）';
+          }
+          qctx.fillStyle = '#f1f5f9';
+          qctx.fillRect(10, 10, qc.width - 20, qc.height - 20);
+          qctx.strokeStyle = '#94a3b8';
+          qctx.lineWidth = 2;
+          qctx.strokeRect(10, 10, qc.width - 20, qc.height - 20);
+          qctx.fillStyle = '#334155';
+          qctx.font = 'bold 12px "Noto Sans TC", sans-serif';
+          qctx.textAlign = 'center';
+          qctx.fillText('無法掃碼連線', qc.width / 2, 54);
+          qctx.font = '10.5px "Noto Sans TC", sans-serif';
+          qctx.fillStyle = '#64748b';
+          qctx.fillText('請先上傳至公開', qc.width / 2, 76);
+          qctx.fillText('HTTPS 網頁空間', qc.width / 2, 92);
+          return;
+        }
+
+        if (qrUrlText) qrUrlText.textContent = rawHref;
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          qctx.fillStyle = '#ffffff';
+          qctx.fillRect(0, 0, qc.width, qc.height);
+          qctx.drawImage(img, 4, 4, qc.width - 8, qc.height - 8);
+        };
+        img.onerror = () => {
+          qctx.fillStyle = '#f1f5f9';
+          qctx.fillRect(10, 10, qc.width - 20, qc.height - 20);
+          qctx.fillStyle = '#334155';
+          qctx.font = 'bold 11px "Noto Sans TC", sans-serif';
+          qctx.textAlign = 'center';
+          qctx.fillText('QR 載入失敗', qc.width / 2, 62);
+          qctx.font = '10px "Noto Sans TC", sans-serif';
+          qctx.fillText('請直接複製網址', qc.width / 2, 82);
+        };
+        img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=' + encodeURIComponent(rawHref);
+      })();
+
+      let selectedRegion = REGIONS[0];
+      const regionGrid = document.getElementById('regionGrid');
+      const selectedRegionInfo = document.getElementById('selectedRegionInfo');
+      const moodSelect = document.getElementById('moodSelect');
+
+      function sanitizeQuestionText(raw) {
+        let s = String(raw || '').replace(/\s+/g, ' ').trim();
+        s = s.replace(/^(?:普通科|國小|幼兒園)?[\)）\]\}]+\s*/g, '');
+        const bodyMatch = s.match(/^[^：:]+[：:]\s*(.+)$/);
+        const body = bodyMatch ? bodyMatch[1].trim() : s;
+        const strippedBody = body
+          .replace(/[（(][^）)]*[）)]/g, '')
+          .replace(/[\s!@#$%^&*()_+\-=\[\]{}:'"\\|,.<>\/?~`！＠＃＄％＾＆＊（）＿＋－＝【】｛｝＇：＂＼｜，。＜＞／？～、。「」『』…—·？]/g, '');
+        if (strippedBody.length < 4) return '';
+        if (/^(?:普通科|國小|幼兒園)?[\)）\]\}]?$/.test(body)) return '';
+        return s;
+      }
+
+      const CLEAN_QUESTION_BANK = QUESTION_BANK
+        .map(item => ({ ...item, q: sanitizeQuestionText(item.q) }))
+        .filter(item => item.q.length > 0);
+
+      function getRegionQuestions(region) {
+        const matched = CLEAN_QUESTION_BANK.filter(q => q.regions.includes(region));
+        return matched.length ? matched : [...CLEAN_QUESTION_BANK];
+      }
+
+      function renderRegions() {
+        regionGrid.innerHTML = REGIONS.map(reg => {
+          const cnt = getRegionQuestions(reg).length;
+          const active = reg === selectedRegion ? 'active' : '';
+          return `
+            <button type="button" class="region-btn ${active}" data-region="${encodeURIComponent(reg)}">
+              <div class="region-name">${reg}</div>
+              <div class="region-count">普通科題目：${cnt} 題</div>
+            </button>
+          `;
+        }).join('');
+        selectedRegionInfo.textContent = `目前選擇：${selectedRegion}（普通科）`;
+      }
+
+      regionGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('.region-btn');
+        if (!btn) return;
+        selectedRegion = decodeURIComponent(btn.dataset.region || REGIONS[0]);
+        renderRegions();
+      });
+      renderRegions();
+
+      function drawRoundRect(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+
+      const TOTAL_SECONDS = 600;
+      let remaining = TOTAL_SECONDS, timerId = null, running = false;
+      let queue = [], currentQ = null, qIndex = 0, activeChair = 1, logs = [];
+      let isSpeaking = false;
+
+      const lobbyEl = document.getElementById('lobby');
+      const hudEl = document.getElementById('hud');
+      const activeRegionLabel = document.getElementById('activeRegionLabel');
+      const progressLabel = document.getElementById('progressLabel');
+      const autoTtsEl = document.getElementById('autoTts');
+      const ttsRateEl = document.getElementById('ttsRate');
+      const timerEl = document.getElementById('timer');
+      const speakerEl = document.getElementById('speaker');
+      const modeBadgeEl = document.getElementById('modeBadge');
+      const questionEl = document.getElementById('question');
+      const feedbackEl = document.getElementById('feedback');
+      const answerEl = document.getElementById('answerInput');
+      const statsEl = document.getElementById('stats');
+      const endModal = document.getElementById('endModal');
+
+      function stopTts() {
+        try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) {}
+        isSpeaking = false;
+      }
+      function toSpokenQuestion(text) {
+        let s = String(text || '');
+        s = s.replace(/^[^\n：:]+(?:\s*第\d+題)?[：:]\s*/, '');
+        let prev = '';
+        while (s !== prev) {
+          prev = s;
+          s = s.replace(/[（(\[【][^）)\]】]*[）)\]】]/g, ' ');
+        }
+        s = s.replace(/[（(\[【][^）)\]】]*$/g, ' ');
+        s = s.replace(/^[^（(\[【]*[）)\]】]/g, ' ');
+        s = s.replace(/(?:[\s｜|]+)?(?:台|臺)?(?:北|中|南|東|新|嘉|苗|彰|雲|屏|宜|花|澎|金|連)?(?:市|縣)?\s*(?:國小|幼兒園)?\s*[|｜]\s*普通科.*$/g, '');
+        return s.replace(/\s+/g, ' ').trim();
+      }
+      function speakQuestion(text) {
+        if (!('speechSynthesis' in window)) return;
+        try {
+          stopTts();
+          const spoken = toSpokenQuestion(text);
+          const utter = new SpeechSynthesisUtterance(spoken || text);
+          utter.lang = 'zh-TW';
+          utter.rate = parseFloat(ttsRateEl.value || '1.0');
+          utter.onstart = () => { isSpeaking = true; };
+          utter.onend = () => { isSpeaking = false; };
+          utter.onerror = () => { isSpeaking = false; };
+          window.speechSynthesis.speak(utter);
+        } catch (_) { isSpeaking = false; }
+      }
+      function formatTime(sec) {
+        return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+      }
+      function updateStats() {
+        const count = logs.length;
+        const avg = count ? (logs.reduce((s, x) => s + x.eval.total, 0) / count).toFixed(1) : '--';
+        statsEl.textContent = `已作答：${count} 題｜平均分：${avg}`;
+      }
+
+      function buildOrderedQueue(region) {
+        const topicOrder = ["自我介紹與個人特質", "報考動機與生涯規劃", "特殊教育與融合教育", "AI與數位教學", "霸凌、性平與校安管教議題", "親師溝通與家長議題", "學生輔導與情境處理", "教學策略與課程設計", "班級經營", "行政意願與經歷", "在地認識與教育政策", "教師壓力與自我調適", "教學經歷與實務分享", "教育理念與時事觀點", "其他綜合情境題"];
+        const pool = getRegionQuestions(region);
+        const introPool = pool.filter(q => q.topic === "自我介紹與個人特質").sort((a, b) => a.num - b.num);
+        const nonIntroPool = pool.filter(q => q.topic !== "自我介紹與個人特質").sort((a, b) => {
+          const ta = topicOrder.indexOf(a.topic);
+          const tb = topicOrder.indexOf(b.topic);
+          if (ta !== tb) return ta - tb;
+          return a.num - b.num;
+        });
+        const chosenIntro = introPool.length
+          ? [introPool[Math.floor(Math.random() * introPool.length)]]
+          : [];
+        return [...chosenIntro, ...nonIntroPool];
+      }
+
+      function presentCurrentQuestion() {
+        if (!queue.length) {
+          finishGame('已完成該縣市全部題目');
+          return;
+        }
+        while (queue.length && !sanitizeQuestionText(queue[0].q)) {
+          queue.shift();
+        }
+        if (!queue.length) {
+          finishGame('已完成該縣市全部有效題目');
+          return;
+        }
+        currentQ = queue.shift();
+        qIndex++;
+        activeChair = (qIndex - 1) % panelMembers.length;
+        const m = panelMembers[activeChair];
+        speakerEl.textContent = `${m.name}（${m.role}）｜${selectedRegion}｜${currentQ.topic}`;
+        modeBadgeEl.textContent = currentQ.topic === '自我介紹與個人特質' ? '自我介紹與個人特質（限1題）' : currentQ.topic;
+        modeBadgeEl.classList.toggle('intro', !!currentQ.isIntro);
+        progressLabel.textContent = `已出第 ${qIndex} 題（剩餘 ${queue.length} 題）`;
+        questionEl.textContent = currentQ.q;
+        answerEl.value = '';
+        answerEl.focus();
+        if (autoTtsEl.checked) speakQuestion(currentQ.q);
+      }
+
+      const TOPIC_RUBRICS = {
+        '自我介紹與個人特質': {
+          dims: ['定位亮點', '經歷契合', '表達條理'],
+          weights: [35, 35, 30],
+          kw1: ['理念', '特質', '專長', '優勢', '初衷', '核心', '普通科', '國小'],
+          kw2: ['實習', '代理', '帶班', '社團', '經驗', '學歷', '研究所', '服務'],
+          kw3: ['第一', '第二', '第三', '首先', '最後', '總結', '因此', '目標']
+        },
+        '報考動機與生涯規劃': {
+          dims: ['動機真誠', '在地連結', '職涯藍圖'],
+          weights: [35, 30, 35],
+          kw1: ['動機', '熱忱', '使命', '選擇', '原因', '教育', '初衷'],
+          kw2: ['偏鄉', '在地', '縣市', '社區', '文化', '需求', '特色'],
+          kw3: ['規劃', '短期', '中期', '長期', '進修', '增能', '深耕', '年']
+        },
+        '特殊教育與融合教育': {
+          dims: ['同理尊重', '支持策略', '親師協作'],
+          weights: [30, 40, 30],
+          kw1: ['尊重', '同理', '接納', '安全', '情緒', '冷靜', '融合'],
+          kw2: ['IEP', 'UDL', '正向行為', '差異化', '輔具', '特教', '資源班', '巡迴'],
+          kw3: ['家長', '溝通', '特教組', '輔導室', '團隊', '合作', '共識']
+        },
+        'AI與數位教學': {
+          dims: ['教學轉化', '素養倫理', '班級控管'],
+          weights: [40, 30, 30],
+          kw1: ['AI', '平板', '因材網', '數位', '差異化', '載具', '回饋', '探究'],
+          kw2: ['素養', '識讀', '隱私', '肖像', '倫理', '安全', '查證'],
+          kw3: ['規範', '分心', '約定', '冷漠', '互動', '檢核', '巡視']
+        },
+        '霸凌、性平與校安管教議題': {
+          dims: ['法規通報', '危機處置', '修復輔導'],
+          weights: [40, 30, 30],
+          kw1: ['通報', '24小時', '校安', '性平', '霸凌', '法規', '保密', '校事'],
+          kw2: ['隔離', '保護', '傷勢', '第一時間', '行政', '蒐證', '紀錄'],
+          kw3: ['輔導', '正向管教', '修復', '家長', '追蹤', '關懷', '同理']
+        },
+        '親師溝通與家長議題': {
+          dims: ['情緒降溫', '專業對話', '界線共識'],
+          weights: [30, 35, 35],
+          kw1: ['傾聽', '同理', '冷靜', '不辯解', '尊重', '感謝', '接住'],
+          kw2: ['事實', '紀錄', '證據', '教學', '評估', '說明', '透明'],
+          kw3: ['界線', '共識', '合作', '行政', '親師會', '管道', '追蹤']
+        },
+        '學生輔導與情境處理': {
+          dims: ['現場安全', '行為理解', '後續追蹤'],
+          weights: [35, 35, 30],
+          kw1: ['安全', '制止', '冷靜', '救護', '第一時間', '秩序', '危機'],
+          kw2: ['原因', '需求', '動機', '情緒', '班規', '引導', '個別'],
+          kw3: ['輔導室', '家長', '紀錄', '觀察', '追蹤', '復原', '支持']
+        },
+        '教學策略與課程設計': {
+          dims: ['課綱素養', '策略適性', '評量回饋'],
+          weights: [30, 40, 30],
+          kw1: ['108課綱', '素養', 'SDGs', '跨領域', '雙語', '議題', '核心'],
+          kw2: ['差異化', '分組', '鷹架', '閱讀', '探究', '學習扶助', '實作'],
+          kw3: ['形成性', '評量', '回饋', '檢核', '調整', '成效', '遷移']
+        },
+        '班級經營': {
+          dims: ['制度建立', '文化凝聚', '彈性應變'],
+          weights: [35, 35, 30],
+          kw1: ['班規', '常規', '分工', '開學', '流程', '期待', '制度'],
+          kw2: ['信任', '歸屬', '品格', 'SEL', '合作', '正向', '氛圍'],
+          kw3: ['高年級', '中年級', '低年級', '調整', '行政', '親師', '轉銜']
+        },
+        '行政意願與經歷': {
+          dims: ['業務理解', '跨處室協作', '抗壓調適'],
+          weights: [35, 35, 30],
+          kw1: ['組長', '主任', '法規', '流程', '計畫', '分工', '實務'],
+          kw2: ['溝通', '協調', '共識', '夥伴', '支持', '整合', '團隊'],
+          kw3: ['壓力', '時間管理', '優先順序', '調適', '兼任', '承擔']
+        },
+        '在地認識與教育政策': {
+          dims: ['政策掌握', '在地切合', '落地可行'],
+          weights: [35, 35, 30],
+          kw1: ['政策', '教育局', '推動', '方向', '目標', '措施'],
+          kw2: ['縣市', '城鄉', '偏鄉', '族群', '文化', '產業', '特性'],
+          kw3: ['課程', '班級', '資源', '困難', '克服', '可行', '評估']
+        },
+        '教師壓力與自我調適': {
+          dims: ['覺察辨識', '健康因應', '專業支持'],
+          weights: [30, 40, 30],
+          kw1: ['覺察', '耗竭', '界線', '訊號', '接受', '情緒'],
+          kw2: ['運動', '睡眠', '興趣', '放空', '休息', '呼吸', '調適'],
+          kw3: ['社群', '夥伴', '輔導', '行政', '求助', '支持系統']
+        },
+        '教學經歷與實務分享': {
+          dims: ['脈絡具體', '行動反思', '遷移價值'],
+          weights: [35, 35, 30],
+          kw1: ['實習', '代理', '年級', '班級', '情境', '案例', '觀察'],
+          kw2: ['做法', '調整', '策略', '困難', '解決', '反思', '改進'],
+          kw3: ['正式', '未來', '運用', '學生', '成效', '啟發', '成長']
+        },
+        '教育理念與時事觀點': {
+          dims: ['價值立場', '多角思辨', '現場落實'],
+          weights: [35, 35, 30],
+          kw1: ['理念', '核心', '價值', '以學生為中心', '公平', '尊重'],
+          kw2: ['面向', '利弊', '考量', '爭議', '脈絡', '觀點', '平衡'],
+          kw3: ['教學', '班級', '示範', '引導', '實踐', '行動']
+        },
+        '其他綜合情境題': {
+          dims: ['核心判斷', '應變脈絡', '專業素養'],
+          weights: [35, 35, 30],
+          kw1: ['原則', '重點', '立場', '安全', '優先', '判斷'],
+          kw2: ['步驟', '當下', '後續', '做法', '應對', '處理', '調整'],
+          kw3: ['專業', '倫理', '合作', '關懷', '反思', '紀錄']
+        }
+      };
+
+      function scoreDimension(text, len, keywords, maxPts) {
+        if (!len) return 0;
+        const hits = keywords.filter(k => text.includes(k)).length;
+        const lenFactor = len >= 120 ? 1 : len >= 60 ? 0.8 : len >= 25 ? 0.55 : 0.3;
+        const hitRatio = Math.min(1, hits / 2.5);
+        const raw = maxPts * (0.25 * lenFactor + 0.75 * hitRatio);
+        return Math.min(maxPts, Math.round(raw));
+      }
+
+      const UNKNOWN_PATTERNS = [
+        /我不知道/, /不知道/, /不清楚/, /不了解/, /不瞭解/, /沒想法/, /沒有想法/,
+        /不會回答/, /答不出來/, /跳過/, /略過/, /放棄/, /空白/, /隨便/, /沒遇過/, /沒聽過/
+      ];
+
+      function hasNegativeOrHarmfulIntent(text) {
+        const directHarm = [
+          /(?:要|應該|直接|乾脆|就|先|必須|得|打算|想)(?:去)?(?:打|揍|扁|巴掌|賞巴掌|甩耳光|踹|踢|掐|咬|抓|推|關禁閉|罰站|體罰|羞辱|罵髒話|肉搜|公審|趕出教室|退學|轉班)/,
+          /(?:打他們|打他|打學生|打小孩|打一頓|修理他們|教訓一頓|電他|虐待|霸凌回去|以暴制暴|不通報|隱匿|吃案|偏袒|護短|歧視|性別歧視)/
+        ];
+        if (directHarm.some(re => re.test(text))) return true;
+
+        const hasAction = /(體罰|巴掌|耳光|揍|踹|羞辱|霸凌|歧視|吃案|隱匿)/.test(text);
+        const hasNegationGuard = /(不應該|不可|禁止|反對|避免|杜絕|零容忍|違反|違法|通報|正向管教)/.test(text);
+        return hasAction && !hasNegationGuard;
+      }
+
+      function evaluateAnswer(answerText, topic) {
+        const raw = (answerText || '').trim();
+        const rubric = TOPIC_RUBRICS[topic] || TOPIC_RUBRICS['其他綜合情境題'];
+        const [w1, w2, w3] = rubric.weights;
+        const [d1, d2, d3] = rubric.dims;
+        const isUnanswered = !raw || raw === '（未填寫作答內容）' || raw === '(未填寫作答內容)';
+        if (isUnanswered) {
+          return {
+            total: 0,
+            d1, s1: 0, w1,
+            d2, s2: 0, w2,
+            d3, s3: 0, w3,
+            tips: '未作答（0 分）'
+          };
+        }
+
+        const isUnknown = UNKNOWN_PATTERNS.some(re => re.test(raw)) && raw.length <= 28;
+        if (isUnknown) {
+          return {
+            total: 0,
+            d1, s1: 0, w1,
+            d2, s2: 0, w2,
+            d3, s3: 0, w3,
+            tips: '作答含「不知道／不清楚」等敷衍表述（0 分）'
+          };
+        }
+
+        if (hasNegativeOrHarmfulIntent(raw)) {
+          return {
+            total: 0,
+            d1, s1: 0, w1,
+            d2, s2: 0, w2,
+            d3, s3: 0, w3,
+            tips: '文義涉及體罰、暴力、不當處置或負面立場，不予給分（0 分）'
+          };
+        }
+
+        const clean = raw;
+        const len = clean.length;
+        const s1 = scoreDimension(clean, len, rubric.kw1, w1);
+        const s2 = scoreDimension(clean, len, rubric.kw2, w2);
+        const s3 = scoreDimension(clean, len, rubric.kw3, w3);
+        const total = Math.min(100, s1 + s2 + s3);
+
+        const weak = [];
+        if (s1 < w1 * 0.55) weak.push(`${d1}可再強化`);
+        if (s2 < w2 * 0.55) weak.push(`${d2}需更具體`);
+        if (s3 < w3 * 0.55) weak.push(`${d3}尚缺著墨`);
+        const summary = weak.length ? weak.join('、') : `符合「${topic}」作答重點`;
+
+        return {
+          total,
+          d1, s1, w1,
+          d2, s2, w2,
+          d3, s3, w3,
+          tips: summary
+        };
+      }
+
+      function startExamSession() {
+        stopTts();
+        clearInterval(timerId);
+        remaining = TOTAL_SECONDS;
+        logs = [];
+        qIndex = 0;
+        running = true;
+        feedbackEl.classList.remove('show');
+        endModal.classList.remove('show');
+        lobbyEl.classList.add('hidden');
+        hudEl.classList.remove('hidden');
+        activeRegionLabel.textContent = `普通科｜${selectedRegion}`;
+        queue = buildOrderedQueue(selectedRegion);
+        updateStats();
+        presentCurrentQuestion();
+
+        timerEl.textContent = formatTime(remaining);
+        timerEl.classList.remove('warn', 'danger');
+        timerId = setInterval(() => {
+          remaining--;
+          timerEl.textContent = formatTime(remaining);
+          timerEl.classList.remove('warn', 'danger');
+          if (remaining <= 60) timerEl.classList.add('danger');
+          else if (remaining <= 180) timerEl.classList.add('warn');
+          if (remaining <= 0) finishGame('時間到（10 分鐘）');
+        }, 1000);
+      }
+
+      function handleSubmit() {
+        if (!running || !currentQ) return;
+        const ans = answerEl.value.trim() || '（未填寫作答內容）';
+        const ev = evaluateAnswer(ans, currentQ.topic);
+        logs.push({ region: selectedRegion, topic: currentQ.topic, num: currentQ.num, q: currentQ.q, a: ans, eval: ev });
+        updateStats();
+        feedbackEl.textContent = `本題得分：${ev.total}/100（${ev.d1} ${ev.s1}/${ev.w1}｜${ev.d2} ${ev.s2}/${ev.w2}｜${ev.d3} ${ev.s3}/${ev.w3}）— ${ev.tips}`;
+        feedbackEl.classList.add('show');
+        presentCurrentQuestion();
+      }
+
+      function finishGame(reason) {
+        if (!running && remaining > 0) return;
+        running = false;
+        stopTts();
+        clearInterval(timerId);
+        const count = logs.length;
+        const avg = count ? (logs.reduce((s, x) => s + x.eval.total, 0) / count).toFixed(1) : '0.0';
+        document.getElementById('summaryText').textContent = `普通科｜${selectedRegion}｜結束原因：${reason}｜共作答 ${count} 題`;
+        document.getElementById('scoreSummary').innerHTML = `
+          <div class="score-card"><div class="muted">綜合平均</div><div class="score-num">${avg}</div></div>
+          <div class="score-card"><div class="muted">作答題數</div><div class="score-num">${count}</div></div>
+        `;
+        document.getElementById('logList').innerHTML = logs.map((item, i) => `
+          <div class="log-item">
+            <div><strong>#${i + 1} [${item.region}｜${item.topic}]</strong> ${item.q} <span class="badge">${item.eval.total} 分</span></div>
+            <div class="muted" style="margin-top:4px;">你的作答：${item.a}</div>
+            <div style="margin-top:4px;color:#6ee7b7;font-size:12.5px;">評分明細：${item.eval.d1} ${item.eval.s1}/${item.eval.w1}、${item.eval.d2} ${item.eval.s2}/${item.eval.w2}、${item.eval.d3} ${item.eval.s3}/${item.eval.w3}｜${item.eval.tips}</div>
+          </div>
+        `).join('') || '<p class="muted">本次尚未留下作答紀錄。</p>';
+        endModal.classList.add('show');
+      }
+
+      function returnToLobby() {
+        running = false;
+        stopTts();
+        clearInterval(timerId);
+        endModal.classList.remove('show');
+        hudEl.classList.add('hidden');
+        lobbyEl.classList.remove('hidden');
+        renderRegions();
+      }
+
+      document.getElementById('enterExamBtn').addEventListener('click', startExamSession);
+      document.getElementById('submitBtn').addEventListener('click', handleSubmit);
+      document.getElementById('replayBtn').addEventListener('click', () => speakQuestion(questionEl.textContent));
+      document.getElementById('stopTtsBtn').addEventListener('click', stopTts);
+      document.getElementById('endBtn').addEventListener('click', () => finishGame('考生提前結束'));
+      document.getElementById('restartBtn').addEventListener('click', startExamSession);
+      document.getElementById('backLobbyBtn').addEventListener('click', returnToLobby);
+      document.getElementById('changeRegionBtn').addEventListener('click', returnToLobby);
+
+      // 教室畫面繪製
+      const canvas = document.getElementById('sceneCanvas');
+      const ctx = canvas.getContext('2d');
+      let yaw = 0, isDragging = false, prevX = 0;
+
+      function resizeCanvas() {
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = window.innerWidth * dpr;
+        canvas.height = window.innerHeight * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+
+      canvas.addEventListener('pointerdown', (e) => { isDragging = true; prevX = e.clientX; });
+      window.addEventListener('pointerup', () => { isDragging = false; });
+      window.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        yaw = Math.max(-70, Math.min(70, yaw + (e.clientX - prevX) * 0.45));
+        prevX = e.clientX;
+      });
+
+      function drawMember(m, idx, cx, deskY, t) {
+        const isActive = running && idx === activeChair;
+        const isStrict = moodSelect.value === 'strict';
+        const bob = isActive && isSpeaking ? Math.sin(t * 0.016) * 4 : (isActive ? Math.sin(t * 0.005) * 1.5 : 0);
+        const headY = deskY - 122 + bob;
+
+        ctx.fillStyle = m.pants;
+        ctx.fillRect(cx - 48, deskY + 26, 96, 120);
+
+        ctx.fillStyle = '#f8fafc';
+        drawRoundRect(ctx, cx - 64, deskY - 82, 128, 120, 18);
+        ctx.fill();
+
+        if (m.style === 'blazer') {
+          ctx.fillStyle = '#374151';
+          ctx.beginPath();
+          ctx.moveTo(cx - 68, deskY - 84); ctx.lineTo(cx - 18, deskY - 84); ctx.lineTo(cx, deskY - 16); ctx.lineTo(cx - 68, deskY + 24);
+          ctx.closePath(); ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(cx + 68, deskY - 84); ctx.lineTo(cx + 18, deskY - 84); ctx.lineTo(cx, deskY - 16); ctx.lineTo(cx + 68, deskY + 24);
+          ctx.closePath(); ctx.fill();
+        } else if (m.style === 'vest') {
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath();
+          ctx.moveTo(cx - 56, deskY - 82); ctx.lineTo(cx - 22, deskY - 82); ctx.lineTo(cx, deskY - 26);
+          ctx.lineTo(cx + 22, deskY - 82); ctx.lineTo(cx + 56, deskY - 82); ctx.lineTo(cx + 62, deskY + 26); ctx.lineTo(cx - 62, deskY + 26);
+          ctx.closePath(); ctx.fill();
+        }
+
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(cx - 24, deskY - 38, 48, 22);
+        ctx.strokeStyle = '#64748b';
+        ctx.strokeRect(cx - 24, deskY - 38, 48, 22);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 9px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(m.name, cx, deskY - 24);
+
+        ctx.fillStyle = m.skin;
+        ctx.beginPath();
+        ctx.ellipse(cx, headY, 34, 42, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#1f2937';
+        if (m.hair === 'short') {
+          ctx.beginPath();
+          ctx.arc(cx, headY - 12, 35, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.ellipse(cx, headY - 8, 39, 44, 0, Math.PI * 0.95, Math.PI * 2.05);
+          ctx.fill();
+          ctx.fillRect(cx - 38, headY - 8, 12, 48);
+          ctx.fillRect(cx + 26, headY - 8, 12, 48);
+        }
+
+        ctx.strokeStyle = '#1f2937';
+        ctx.lineWidth = 2.4;
+        const browTilt = isStrict ? 4 : 0;
+        ctx.beginPath();
+        ctx.moveTo(cx - 22, headY - 12 - browTilt); ctx.lineTo(cx - 6, headY - 12 + browTilt);
+        ctx.moveTo(cx + 6, headY - 12 + browTilt); ctx.lineTo(cx + 22, headY - 12 - browTilt);
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(cx - 14, headY - 4, 3, 0, Math.PI * 2);
+        ctx.arc(cx + 14, headY - 4, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (m.glasses) {
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(cx - 25, headY - 11, 20, 13);
+          ctx.strokeRect(cx + 5, headY - 11, 20, 13);
+          ctx.beginPath();
+          ctx.moveTo(cx - 5, headY - 5); ctx.lineTo(cx + 5, headY - 5);
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = '#7c2d12';
+        ctx.lineWidth = 2;
+        if (isActive && isSpeaking) {
+          ctx.fillStyle = '#991b1b';
+          ctx.beginPath();
+          ctx.ellipse(cx, headY + 19, 7, 4 + Math.abs(Math.sin(t * 0.02)) * 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(cx - 9, headY + 19);
+          ctx.quadraticCurveTo(cx, isStrict ? headY + 18 : headY + 22, cx + 9, headY + 19);
+          ctx.stroke();
+        }
+
+        if (isActive) {
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 3;
+          drawRoundRect(ctx, cx - 46, headY - 52, 92, 102, 46);
+          ctx.stroke();
+        }
+      }
+
+      function render(t) {
+        const w = window.innerWidth, h = window.innerHeight;
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.fillStyle = '#e5e7eb';
+        ctx.fillRect(0, 0, w, h * 0.68);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(0, h * 0.68, w, h * 0.32);
+
+        ctx.fillStyle = '#dbeafe';
+        ctx.fillRect(0, h * 0.06, w * 0.11, h * 0.56);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(0, h * 0.06, w * 0.11, h * 0.56);
+
+        const shiftX = -yaw * 0.6;
+        const bw = Math.min(w * 0.68, 860), bh = Math.min(h * 0.32, 220);
+        const bx = (w - bw) * 0.5 + shiftX, by = h * 0.11;
+        ctx.fillStyle = '#1f5a3e';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = '#a16207';
+        ctx.lineWidth = 7;
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.fillStyle = '#d6d3d1';
+        ctx.fillRect(bx - 3, by + bh, bw + 6, 10);
+        ctx.fillStyle = 'rgba(255,255,255,0.26)';
+        ctx.font = '16px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`115 國小教甄普通科口試｜${selectedRegion}`, bx + bw * 0.5, by + 44);
+        ctx.fillStyle = 'rgba(254,240,138,0.55)';
+        ctx.font = '13px "Noto Sans TC", sans-serif';
+        ctx.fillText('※ 此遊戲為測試版，如有問題還請見諒。', bx + bw * 0.5, by + 72);
+
+        const clockX = bx + bw * 0.5, clockY = by - 26;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(clockX, clockY, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        const deskY = h * 0.62;
+        const spread = Math.min(w * 0.24, 275);
+        [w * 0.5 - spread + shiftX, w * 0.5 + shiftX, w * 0.5 + spread + shiftX].forEach((cx, idx) => {
+          drawMember(panelMembers[idx], idx, cx, deskY, t);
+        });
+
+        const tableW = Math.min(w * 0.84, 980);
+        const tableX = (w - tableW) * 0.5 + shiftX * 0.85;
+        ctx.fillStyle = '#c69463';
+        ctx.fillRect(tableX, deskY, tableW, 22);
+        ctx.fillStyle = '#9a6b3f';
+        ctx.fillRect(tableX + 14, deskY + 22, tableW - 28, h * 0.14);
+
+        [w * 0.5 - spread + shiftX * 0.85, w * 0.5 + shiftX * 0.85, w * 0.5 + spread + shiftX * 0.85].forEach((cx, idx) => {
+          ctx.fillStyle = '#fef3c7';
+          ctx.fillRect(cx - 42, deskY - 24, 84, 24);
+          ctx.strokeStyle = '#b45309';
+          ctx.strokeRect(cx - 42, deskY - 24, 84, 24);
+          ctx.fillStyle = '#1f2937';
+          ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(panelMembers[idx].name, cx, deskY - 8);
+        });
+
+        const pTableW = Math.min(w * 0.42, 430);
+        ctx.fillStyle = '#a47148';
+        ctx.fillRect((w - pTableW) * 0.5, h * 0.84, pTableW, h * 0.16);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(w * 0.5 - 78, h * 0.88, 156, 56);
+
+        requestAnimationFrame(render);
+      }
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>

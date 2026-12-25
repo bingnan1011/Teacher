@@ -165,6 +165,16 @@
     .score-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 12px 0 16px; }
     .score-card { background: #1e293b; border-radius: 12px; padding: 12px; text-align: center; }
     .score-num { font-size: 24px; font-weight: 800; color: #34d399; }
+    .verdict-box {
+      margin: 0 0 14px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(30, 41, 59, 0.85);
+      font-size: 14.5px;
+      font-weight: 700;
+      line-height: 1.5;
+    }
     .log-item { border-bottom: 1px solid #1e293b; padding: 12px 0; font-size: 13.5px; }
     .muted { color: var(--muted); font-size: 12.5px; }
   </style>
@@ -258,6 +268,7 @@
       <h2 style="margin-bottom:6px;">面試結束與總評</h2>
       <p id="summaryText" class="muted"></p>
       <div class="score-box" id="scoreSummary"></div>
+      <div id="verdictComment" class="verdict-box"></div>
       <div id="logList"></div>
       <div style="margin-top:18px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
         <button id="changeRegionBtn" class="secondary" type="button">回首頁換縣市</button>
@@ -1326,41 +1337,72 @@
         }, 1000);
       }
 
+      function getScoreVerdict(avgScore) {
+        const score = Number(avgScore) || 0;
+        if (score >= 80) {
+          return {
+            text: '太棒了!你一定會上岸',
+            color: '#6ee7b7',
+            border: 'rgba(52, 211, 153, 0.55)',
+            bg: 'rgba(6, 78, 59, 0.5)'
+          };
+        }
+        if (score >= 60) {
+          return {
+            text: '還可以繼續努力，離上岸不遠了!',
+            color: '#93c5fd',
+            border: 'rgba(96, 165, 250, 0.55)',
+            bg: 'rgba(30, 58, 138, 0.45)'
+          };
+        }
+        if (score >= 40) {
+          return {
+            text: '你還得繼續練口試，加油!',
+            color: '#fcd34d',
+            border: 'rgba(251, 191, 36, 0.55)',
+            bg: 'rgba(120, 53, 15, 0.45)'
+          };
+        }
+        return {
+          text: '還有很多概念還不懂喔，再不努力就上不了岸了。',
+          color: '#fca5a5',
+          border: 'rgba(248, 113, 113, 0.55)',
+          bg: 'rgba(127, 29, 29, 0.45)'
+        };
+      }
+
       function handleSubmit() {
         if (!running || !currentQ || isPausingForNext) return;
         const ans = answerEl.value.trim() || '（未填寫作答內容）';
-        const ev = evaluateAnswer(ans, currentQ.topic);
-        logs.push({ region: selectedRegion, topic: currentQ.topic, num: currentQ.num, q: currentQ.q, a: ans, eval: ev });
+        const prevTopic = currentQ.topic;
+        const ev = evaluateAnswer(ans, prevTopic);
+        logs.push({
+          region: selectedRegion,
+          topic: prevTopic,
+          num: currentQ.num,
+          q: currentQ.q,
+          a: ans,
+          eval: ev
+        });
         updateStats();
-
-        // 隨機決定是否依回應關鍵字進行下一題追問（約 65% 機率觸發，其餘走隨機洗牌佇列）
-        const shouldFollowUp = Math.random() < 0.65;
-        const followUp = shouldFollowUp ? pickKeywordFollowUpQuestion(ans, currentQ.topic) : null;
-
-        const pauseSec = Math.floor(Math.random() * 2) + 1; // 1 ~ 2 秒
-        let left = pauseSec;
-        isPausingForNext = true;
-        submitBtnEl.disabled = true;
-        stopTts();
-
-        feedbackEl.textContent = `本題得分：${ev.total}/100（${ev.d1} ${ev.s1}/${ev.w1}｜${ev.d2} ${ev.s2}/${ev.w2}｜${ev.d3} ${ev.s3}/${ev.w3}）`;
+        feedbackEl.textContent = `本題得分：${ev.total}/100（${ev.d1} ${ev.s1}/${ev.w1}｜${ev.d2} ${ev.s2}/${ev.w2}｜${ev.d3} ${ev.s3}/${ev.w3}｜${ev.tips}）`;
         feedbackEl.classList.add('show');
 
-        pauseTimerId = setInterval(() => {
-          left--;
-          if (!running) {
-            clearNextQuestionPause();
-            return;
+        const followUp = pickKeywordFollowUpQuestion(ans, prevTopic);
+        isPausingForNext = true;
+        if (submitBtnEl) submitBtnEl.disabled = true;
+
+        pauseTimerId = setTimeout(() => {
+          pauseTimerId = null;
+          isPausingForNext = false;
+          if (submitBtnEl) submitBtnEl.disabled = false;
+          if (!running) return;
+          if (followUp) {
+            presentCurrentQuestion(followUp.question, followUp.reasonTag);
+          } else {
+            presentCurrentQuestion();
           }
-          if (left <= 0) {
-            clearNextQuestionPause();
-            if (followUp) {
-              presentCurrentQuestion(followUp.question, followUp.reasonTag);
-            } else {
-              presentCurrentQuestion();
-            }
-          }
-        }, 1000);
+        }, 500);
       }
 
       function finishGame(reason) {
@@ -1371,11 +1413,19 @@
         clearInterval(timerId);
         const count = logs.length;
         const avg = count ? (logs.reduce((s, x) => s + x.eval.total, 0) / count).toFixed(1) : '0.0';
+        const verdict = getScoreVerdict(avg);
         document.getElementById('summaryText').textContent = `普通科｜${selectedRegion}｜結束原因：${reason}｜共作答 ${count} 題`;
         document.getElementById('scoreSummary').innerHTML = `
           <div class="score-card"><div class="muted">綜合平均</div><div class="score-num">${avg}</div></div>
           <div class="score-card"><div class="muted">作答題數</div><div class="score-num">${count}</div></div>
         `;
+        const verdictEl = document.getElementById('verdictComment');
+        if (verdictEl) {
+          verdictEl.textContent = `總評語：${verdict.text}`;
+          verdictEl.style.color = verdict.color;
+          verdictEl.style.borderColor = verdict.border;
+          verdictEl.style.background = verdict.bg;
+        }
         document.getElementById('logList').innerHTML = logs.map((item, i) => `
           <div class="log-item">
             <div><strong>#${i + 1} [${item.region}｜${item.topic}]</strong> ${item.q} <span class="badge">${item.eval.total} 分</span></div>

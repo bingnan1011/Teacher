@@ -1174,6 +1174,22 @@
         /不會回答/, /答不出來/, /跳過/, /略過/, /放棄/, /空白/, /隨便/, /沒遇過/, /沒聽過/
       ];
 
+      /**
+       * 偵測作答是否涉及髒話或粗鄙辱罵詞彙（含常見變體與諧音）。
+       */
+      function containsProfanity(text) {
+        const raw = String(text || '').trim();
+        if (!raw) return false;
+        const compact = raw.toLowerCase().replace(/[\s\-_.*＊#@!~`^&()+=/?\\|<>'"，。、！？；：]/g, '');
+        const profanityPatterns = [
+          /幹你/, /幹嘛/, /幹破/, /幹爆/, /幹林/, /幹拎/, /操你/, /肏/, /機掰/, /雞掰/, /機八/, /雞八/,
+          /靠北/, /靠杯/, /靠腰/, /靠邀/, /三小/, /啥小/, /屌/, /懶叫/, /覽教/, /卵蛋/, /洨/,
+          /白癡/, /智障/, /腦殘/, /低能兒/, /廢物/, /垃圾人/, /王八蛋/, /渾蛋/, /混蛋/, /賤人/,
+          /婊子/, /破麻/, /死全家/, /去死/, /妈的/, /媽的/, /他媽/, /你媽/, /f+u+c+k+/, /s+h+i+t+/, /b+i+t+c+h+/
+        ];
+        return profanityPatterns.some(re => re.test(raw) || re.test(compact));
+      }
+
       function hasNegativeOrHarmfulIntent(text) {
         const raw = String(text || '').trim();
         if (!raw) return false;
@@ -1234,6 +1250,16 @@
             d2, s2: 0, w2,
             d3, s3: 0, w3,
             tips: '作答含「不知道／不清楚」等敷衍表述（0 分）'
+          };
+        }
+
+        if (containsProfanity(raw)) {
+          return {
+            total: 0,
+            d1, s1: 0, w1,
+            d2, s2: 0, w2,
+            d3, s3: 0, w3,
+            tips: '作答涉及髒話或粗鄙用語，視同 0 分'
           };
         }
 

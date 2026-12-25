@@ -31,17 +31,22 @@
     /* 首頁縣市大廳 */
     .lobby {
       position: fixed; inset: 0; z-index: 30;
-      background: radial-gradient(circle at 20% 10%, #1e3a5f 0%, #0f172a 55%, #060b14 100%);
+      background:
+        linear-gradient(180deg, rgba(254, 243, 199, 0.72) 0%, rgba(255, 251, 235, 0.62) 50%, rgba(28, 25, 23, 0.46) 100%),
+        url("6e804ca0-48d2-4692-8ae7-b0c9845c5132_3.png") center / cover no-repeat fixed,
+        radial-gradient(circle at 20% 10%, #fde68a 0%, #f59e0b 55%, #78350f 100%);
       display: flex; align-items: center; justify-content: center;
       padding: 20px; overflow-y: auto;
     }
     .lobby.hidden { display: none; }
     .lobby-card {
       max-width: 1080px; width: 100%;
-      background: var(--card);
-      border: 1px solid var(--border);
+      background: rgba(255, 251, 235, 0.86);
+      backdrop-filter: blur(12px) saturate(1.15);
+      color: #1c1917;
+      border: 1px solid rgba(180, 83, 9, 0.28);
       border-radius: 22px; padding: 26px;
-      box-shadow: 0 28px 70px rgba(0,0,0,.55);
+      box-shadow: 0 28px 70px rgba(28, 25, 23, 0.35);
     }
     .lobby-top {
       display: grid;
@@ -53,12 +58,23 @@
     @media (max-width: 760px) {
       .lobby-top { grid-template-columns: 1fr; }
     }
-    .lobby-title { font-size: 25px; font-weight: 800; letter-spacing: .4px; }
-    .lobby-sub { color: var(--muted); font-size: 13.5px; margin-top: 6px; line-height: 1.55; }
+    .lobby-title { font-size: 25px; font-weight: 800; letter-spacing: .4px; color: #1f5a3e; }
+    .lobby-sub { color: #57534e; font-size: 13.5px; margin-top: 6px; line-height: 1.55; }
+    .lobby .pill {
+      background: rgba(255, 255, 255, 0.82);
+      color: #1c1917;
+      border-color: rgba(180, 83, 9, 0.25);
+    }
+    .lobby select {
+      background: #fffbeb;
+      color: #1c1917;
+      border-color: #d97706;
+    }
     .qr-box {
       background: #ffffff; color: #0f172a;
       border-radius: 16px; padding: 12px; text-align: center;
-      min-width: 164px; box-shadow: 0 10px 26px rgba(0,0,0,.35);
+      min-width: 164px; box-shadow: 0 10px 26px rgba(28,25,23,.18);
+      border: 1px solid rgba(180, 83, 9, 0.18);
     }
     .qr-box canvas { display: block; margin: 0 auto 6px; width: 132px; height: 132px; cursor: default; }
     .qr-label { font-size: 11.5px; font-weight: 700; }
@@ -72,23 +88,25 @@
     }
     .region-btn {
       text-align: left;
-      background: rgba(30, 41, 59, 0.88);
-      border: 1px solid #334155;
+      background: rgba(255, 255, 255, 0.82);
+      border: 1px solid rgba(180, 83, 9, 0.24);
       border-radius: 12px;
       padding: 11px 12px;
       cursor: pointer;
-      color: var(--text);
+      color: #1c1917;
       transition: transform .12s ease, border-color .12s ease, background .12s ease;
     }
-    .region-btn:hover { transform: translateY(-2px); border-color: #60a5fa; }
-    .region-btn.active { background: #1d4ed8; border-color: #93c5fd; }
+    .region-btn:hover { transform: translateY(-2px); border-color: #1f5a3e; background: rgba(255, 255, 255, 0.96); }
+    .region-btn.active { background: #1f5a3e; border-color: #d97706; color: #fef3c7; }
     .region-name { font-size: 15px; font-weight: 700; }
-    .region-count { font-size: 11.5px; color: #cbd5e1; margin-top: 3px; }
+    .region-count { font-size: 11.5px; color: #57534e; margin-top: 3px; }
+    .region-btn.active .region-count { color: #fde68a; }
 
     .lobby-footer {
       display: flex; justify-content: space-between; align-items: center;
-      gap: 12px; flex-wrap: wrap; border-top: 1px solid rgba(148,163,184,.16); padding-top: 16px;
+      gap: 12px; flex-wrap: wrap; border-top: 1px solid rgba(180,83,9,.2); padding-top: 16px;
     }
+    .lobby .muted { color: #57534e; }
 
     /* 考場 HUD */
     .hud {

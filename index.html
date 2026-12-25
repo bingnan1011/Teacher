@@ -138,6 +138,20 @@
     .speaker { font-size: 13px; color: #93c5fd; font-weight: 700; }
     .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(59,130,246,.22); color: #bfdbfe; border: 1px solid rgba(147,197,253,.35); }
     .badge.intro { background: rgba(16,185,129,.22); color: #6ee7b7; border-color: rgba(52,211,153,.45); }
+    .intro-timer-pill {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(245, 158, 11, 0.2);
+      color: #fde68a;
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      font-variant-numeric: tabular-nums;
+    }
+    .intro-timer-pill.show { display: inline-flex; }
     .question { font-size: 16px; line-height: 1.55; margin-bottom: 8px; }
     .feedback {
       font-size: 12.5px; color: #a7f3d0;
@@ -245,7 +259,10 @@
     <div class="panel">
       <div class="meta-line">
         <div id="speaker" class="speaker">準備階段</div>
-        <span id="modeBadge" class="badge">依序號出題</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span id="introTimerPill" class="intro-timer-pill">自介計時：<span id="introTimer">00:00</span></span>
+          <span id="modeBadge" class="badge">依序號出題</span>
+        </div>
       </div>
       <div id="question" class="question"></div>
       <div id="feedback" class="feedback"></div>
@@ -848,6 +865,8 @@
       let queue = [], currentQ = null, qIndex = 0, activeChair = 1, logs = [];
       let isSpeaking = false;
       let pauseTimerId = null, isPausingForNext = false;
+      let introTimerId = null, introRemaining = 0, introPhase = 'idle';
+      const INTRO_GRACE_SECONDS = 15;
       const askedQuestionKeys = new Set();
 
       const lobbyEl = document.getElementById('lobby');
@@ -858,6 +877,8 @@
       const ttsRateEl = document.getElementById('ttsRate');
       const timerEl = document.getElementById('timer');
       const speakerEl = document.getElementById('speaker');
+      const introTimerPillEl = document.getElementById('introTimerPill');
+      const introTimerEl = document.getElementById('introTimer');
       const modeBadgeEl = document.getElementById('modeBadge');
       const questionEl = document.getElementById('question');
       const feedbackEl = document.getElementById('feedback');
@@ -952,6 +973,95 @@
         isPausingForNext = false;
         if (submitBtnEl) submitBtnEl.disabled = false;
       }
+
+      function clearIntroTimer() {
+        if (introTimerId) {
+          clearInterval(introTimerId);
+          introTimerId = null;
+        }
+        introRemaining = 0;
+        introPhase = 'idle';
+        if (introTimerPillEl) introTimerPillEl.classList.remove('show');
+        if (introTimerEl) introTimerEl.textContent = '00:00';
+      }
+
+      /**
+       * 解析「自我介紹與個人特質」題目中指定的原定作答秒數（不含寬限期）。
+       */
+      function getIntroBaseDurationSeconds(qItem) {
+        if (!qItem || qItem.topic !== '自我介紹與個人特質') return 0;
+        const text = String(qItem.q || '');
+        if (/一分半|1分半|1\.5\s*分|90\s*秒/.test(text)) return 90;
+        if (/一至二分鐘|1至2分鐘|一到兩分鐘|1到2分鐘/.test(text)) return 120;
+        if (/三分鐘|3分鐘|3\s*分/.test(text)) return 180;
+        if (/兩分鐘|二分鐘|2分鐘|2\s*分/.test(text)) return 120;
+        if (/一分鐘|1分鐘|1\s*分/.test(text)) return 60;
+        return 0;
+      }
+
+      function handleIntroTimeout() {
+        clearIntroTimer();
+        if (!running || !currentQ || isPausingForNext) return;
+        const currentAns = (answerEl.value || '').trim();
+        if (currentAns) return;
+
+        const ev = {
+          total: 0,
+          d1: '定位亮點', s1: 0, w1: 35,
+          d2: '經歷契合', s2: 0, w2: 35,
+          d3: '表達條理', s3: 0, w3: 30,
+          tips: '自我介紹原定時間與 15 秒寬限皆結束且尚未作答，自動跳題（0 分）'
+        };
+        logs.push({
+          region: selectedRegion,
+          topic: currentQ.topic,
+          num: currentQ.num,
+          q: currentQ.q,
+          a: '（逾時未作答）',
+          eval: ev
+        });
+        updateStats();
+        feedbackEl.textContent = '自我介紹寬限 15 秒結束且尚未作答，已記 0 分並自動跳至下一題。';
+        feedbackEl.classList.add('show');
+        presentCurrentQuestion();
+      }
+
+      function updateIntroTimerDisplay() {
+        if (!introTimerPillEl || !introTimerEl) return;
+        const prefix = introPhase === 'grace' ? '寬限倒數' : '自介計時';
+        introTimerPillEl.innerHTML = `${prefix}：<span id="introTimer">${formatTime(Math.max(0, introRemaining))}</span>`;
+      }
+
+      function startIntroTimerIfNeeded(qItem) {
+        clearIntroTimer();
+        const seconds = getIntroBaseDurationSeconds(qItem);
+        if (!seconds || !introTimerPillEl) return;
+
+        introPhase = 'base';
+        introRemaining = seconds;
+        updateIntroTimerDisplay();
+        introTimerPillEl.classList.add('show');
+
+        introTimerId = setInterval(() => {
+          if (!running || isPausingForNext) return;
+          introRemaining--;
+          if (introRemaining <= 0) {
+            if (introPhase === 'base') {
+              // 原定時間結束，獨立啟動 15 秒寬限倒數
+              introPhase = 'grace';
+              introRemaining = INTRO_GRACE_SECONDS;
+              updateIntroTimerDisplay();
+              feedbackEl.textContent = '自我介紹原定時間已到，進入獨立 15 秒寬限倒數，請在時間內將答案上傳。';
+              feedbackEl.classList.add('show');
+              return;
+            }
+            handleIntroTimeout();
+            return;
+          }
+          updateIntroTimerDisplay();
+        }, 1000);
+      }
+
       function getQuestionKey(q) {
         return `${q.topic}::${q.num}::${q.q}`;
       }
@@ -1060,6 +1170,7 @@
         questionEl.textContent = currentQ.q;
         answerEl.value = '';
         answerEl.focus();
+        startIntroTimerIfNeeded(currentQ);
         if (autoTtsEl.checked) speakQuestion(currentQ.q);
       }
 
@@ -1310,6 +1421,7 @@
       function startExamSession() {
         stopTts();
         clearNextQuestionPause();
+        clearIntroTimer();
         clearInterval(timerId);
         remaining = TOTAL_SECONDS;
         logs = [];
@@ -1373,6 +1485,7 @@
 
       function handleSubmit() {
         if (!running || !currentQ || isPausingForNext) return;
+        clearIntroTimer();
         const ans = answerEl.value.trim() || '（未填寫作答內容）';
         const prevTopic = currentQ.topic;
         const ev = evaluateAnswer(ans, prevTopic);
@@ -1409,6 +1522,7 @@
         if (!running && remaining > 0) return;
         running = false;
         clearNextQuestionPause();
+        clearIntroTimer();
         stopTts();
         clearInterval(timerId);
         const count = logs.length;
@@ -1439,6 +1553,7 @@
       function returnToLobby() {
         running = false;
         clearNextQuestionPause();
+        clearIntroTimer();
         stopTts();
         clearInterval(timerId);
         endModal.classList.remove('show');

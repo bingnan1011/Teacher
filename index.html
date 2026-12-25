@@ -1175,15 +1175,39 @@
       ];
 
       function hasNegativeOrHarmfulIntent(text) {
+        const raw = String(text || '').trim();
+        if (!raw) return false;
+
+        // 拆分為子句／句子，用以判斷是否「整段文字」皆偏向體罰、暴力、不當處置或負面立場
+        const segments = raw
+          .split(/[。！？!?；;\n]+/)
+          .map(s => s.trim())
+          .filter(Boolean);
+
         const directHarm = [
           /(?:要|應該|直接|乾脆|就|先|必須|得|打算|想)(?:去)?(?:打|揍|扁|巴掌|賞巴掌|甩耳光|踹|踢|掐|咬|抓|推|關禁閉|罰站|體罰|羞辱|罵髒話|肉搜|公審|趕出教室|退學|轉班)/,
           /(?:打他們|打他|打學生|打小孩|打一頓|修理他們|教訓一頓|電他|虐待|霸凌回去|以暴制暴|不通報|隱匿|吃案|偏袒|護短|歧視|性別歧視)/
         ];
-        if (directHarm.some(re => re.test(text))) return true;
+        const harmfulNounOrAct = /(體罰|巴掌|耳光|揍|踹|踢|掐|關禁閉|罰站|羞辱|罵髒話|肉搜|公審|趕出教室|退學|轉班|霸凌回去|以暴制暴|不通報|隱匿|吃案|偏袒|護短|歧視|性別歧視)/;
+        const constructiveGuard = /(不應該|不可|禁止|反對|避免|杜絕|零容忍|違反|違法|通報|校安|性平|輔導|正向管教|冷靜|溝通|家長|法治|尊重|同理)/;
 
-        const hasAction = /(體罰|巴掌|耳光|揍|踹|羞辱|霸凌|歧視|吃案|隱匿)/.test(text);
-        const hasNegationGuard = /(不應該|不可|禁止|反對|避免|杜絕|零容忍|違反|違法|通報|正向管教)/.test(text);
-        return hasAction && !hasNegationGuard;
+        const hasConstructiveContext = constructiveGuard.test(raw);
+        const harmHits = directHarm.filter(re => re.test(raw)).length + (harmfulNounOrAct.test(raw) ? 1 : 0);
+        if (harmHits === 0) return false;
+
+        // 若整段有多句且多數句子都在做正向處置、說明或反思，則視為局部提及而非整段負面
+        const checkUnits = segments.length ? segments : [raw];
+        const negativeUnits = checkUnits.filter(seg => {
+          const segDirect = directHarm.some(re => re.test(seg));
+          const segNoun = harmfulNounOrAct.test(seg);
+          const segGuard = constructiveGuard.test(seg);
+          return (segDirect || segNoun) && !segGuard;
+        }).length;
+
+        const isMostlyNegative = negativeUnits / checkUnits.length >= 0.75;
+        const isShortAllNegative = raw.length <= 36 && !hasConstructiveContext && checkUnits.length === negativeUnits;
+
+        return isMostlyNegative || isShortAllNegative;
       }
 
       function evaluateAnswer(answerText, topic) {
